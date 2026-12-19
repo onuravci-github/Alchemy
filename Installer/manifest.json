@@ -1,0 +1,31 @@
+{
+  "id": "Creaps.Alchemy",
+  "name": "Alchemy",
+  "version": "0.0.1",
+  "exe": "Alchemy.exe",
+  "description": {
+    "en": "Convert video, audio, images, PDFs and documents.",
+    "tr": "Video, ses, resim, PDF ve belgeleri dönüştür."
+  },
+  "icon": "../app.ico",
+  "runtime": "net10-desktop",
+  "source": "../Dist/publish",
+  "include": [
+    {
+      "source": "../deps/ffmpeg",
+      "target": "ffmpeg"
+    }
+  ],
+  "quitArgs": "--quit",
+  "afterInstall": "--register",
+  "beforeUninstall": "--unregister",
+  "registryKeys": [
+    "HKCU\\Software\\Classes\\*\\shell\\Creaps.Alchemy",
+    "HKCU\\Software\\Classes\\Directory\\shell\\Creaps.Alchemy"
+  ],
+  "dataFolders": [
+    "%APPDATA%\\Creaps\\Alchemy",
+    "%LOCALAPPDATA%\\Creaps\\Alchemy"
+  ],
+  "updateRepo": "onuravci-github/Alchemy"
+}

@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Windows.Data.Pdf (PDF page -> image) needs the Windows SDK target -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Alchemy</AssemblyName>
+    <RootNamespace>Alchemy</RootNamespace>
+    <Product>Alchemy</Product>
+    <AssemblyTitle>Alchemy</AssemblyTitle>
+    <Version>0.0.1</Version>
+    <Company>Creaps</Company>
+    <Authors>Onur AVCI</Authors>
+    <Copyright>© 2026 Onur AVCI</Copyright>
+    <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <TieredPGO>true</TieredPGO>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>CS0618;CS8632;CA1416</NoWarn>
+  </PropertyGroup>
+
+  <!-- Local tests: compiled when the Tests\ folder exists and NoTests=true is not given (not part of the repo). -->
+  <PropertyGroup Condition="Exists('Tests') And '$(NoTests)' != 'true'">
+    <DefineConstants>$(DefineConstants);LOCAL_TESTS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="!(Exists('Tests') And '$(NoTests)' != 'true')">
+    <Compile Remove="Tests\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="App\**;Dist\**;deps\**;Installer\**;docs\**" />
+    <None Remove="App\**;Dist\**;deps\**;Tests\**" />
+    <Page Remove="App\**;Dist\**;deps\**;Tests\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <PackageReference Include="PDFsharp" Version="6.2.0" />
+    <PackageReference Include="PdfPig" Version="0.1.11" />
+    <PackageReference Include="Svg.Skia" Version="1.0.0.18" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="app.ico" Condition="Exists('app.ico')" />
+    <Resource Include="Assets\Alchemy-512.png" />
+    <EmbeddedResource Include="Localization\Strings.en.txt" LogicalName="Strings.en.txt" WithCulture="false" />
+    <EmbeddedResource Include="Localization\Strings.tr.txt" LogicalName="Strings.tr.txt" WithCulture="false" />
+  </ItemGroup>
+
+  <!-- ffmpeg for dev builds: deps\ffmpeg (not in git) -> App\ffmpeg. The setup ships it via Installer\manifest.json "include". Without it the app downloads it to the shared folder. -->
+  <ItemGroup Condition="Exists('deps\ffmpeg\ffmpeg.exe')">
+    <None Include="deps\ffmpeg\ffmpeg.exe;deps\ffmpeg\ffprobe.exe;deps\ffmpeg\*.dll" Link="ffmpeg\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+</Project>

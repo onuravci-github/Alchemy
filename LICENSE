@@ -1,0 +1,11 @@
+Alchemy
+Copyright (c) 2026 Onur AVCI. All rights reserved.
+
+This software and its source code are the property of Onur AVCI and are
+published under the Creaps brand. No license is granted: you may not copy,
+modify, distribute, sublicense or sell this software or any part of it
+without prior written permission. If you would like to use it, please ask
+for permission first by contacting the author through the project page.
+
+Third-party components (FFmpeg, SkiaSharp, PDFsharp, PdfPig, Svg.Skia, .NET)
+keep their own licenses; see README.md.
