@@ -95,6 +95,7 @@ Texts are in `Localization\Strings.en.txt` and `Strings.tr.txt` (`key=value`).
 ## Third-party software and licenses
 
 - **FFmpeg** — GPL v3 build from [FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) (win64, gpl-shared, 9.1). The same build is bundled in the installer and downloaded when ffmpeg is missing, and Cutline and Capture use it too. FFmpeg is a separate program that Alchemy starts; it is not part of Alchemy's code. FFmpeg's source code is available at [ffmpeg.org](https://ffmpeg.org/download.html); the build scripts and the exact sources of this build are in the [FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) repository. FFmpeg is licensed under the [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html).
+- **Exact FFmpeg source of the bundled build:** `ffmpeg version n9.1-55-g7b14643730` = FFmpeg commit [7b14643730](https://github.com/FFmpeg/FFmpeg/tree/7b14643730) on the `release/9.1` branch; build scripts: [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). The GPL v3 text ships next to it as `ffmpeg\LICENSE.txt`.
 - PDF pages are rendered with Windows' built-in PDF engine (`Windows.Data.Pdf`), so no extra PDF library is shipped for that.
 - [SkiaSharp](https://github.com/mono/SkiaSharp) — MIT
 - [PDFsharp](https://github.com/empira/PDFsharp) — MIT
@@ -197,6 +198,7 @@ Metinler `Localization\Strings.en.txt` ve `Strings.tr.txt` dosyalarında (`anaht
 ## Üçüncü parti yazılımlar ve lisanslar
 
 - **FFmpeg** — [FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) GPL v3 yapısı (win64, gpl-shared, 9.1). Kurulumun içindeki ve ffmpeg eksikse indirilen yapı aynıdır; Cutline ve Capture da bunu kullanır. FFmpeg, Alchemy'nin başlattığı ayrı bir programdır, Alchemy'nin kodunun parçası değildir. FFmpeg'in kaynak kodu [ffmpeg.org](https://ffmpeg.org/download.html) adresinde; bu yapının derleme betikleri ve tam kaynakları [FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) deposunda. FFmpeg [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) ile lisanslıdır.
+- **Gömülü yapının tam FFmpeg kaynağı:** `ffmpeg version n9.1-55-g7b14643730` = `release/9.1` dalındaki FFmpeg commit'i [7b14643730](https://github.com/FFmpeg/FFmpeg/tree/7b14643730); derleme betikleri: [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). GPL v3 metni yanında `ffmpeg\LICENSE.txt` olarak gelir.
 - PDF sayfaları Windows'un yerleşik PDF motoruyla (`Windows.Data.Pdf`) çizilir; bunun için ayrı bir PDF kütüphanesi gelmez.
 - [SkiaSharp](https://github.com/mono/SkiaSharp) — MIT
 - [PDFsharp](https://github.com/empira/PDFsharp) — MIT

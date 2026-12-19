@@ -125,7 +125,7 @@ public static class FfmpegSetup
         try
         {
             using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Creaps-Alchemy/0.0.1");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Creaps-Alchemy/0.0.2");
             var url = ResolveUrl(http);
             Ff.Log("ffmpeg downloading: " + url + " → " + target);
 

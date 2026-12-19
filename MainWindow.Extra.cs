@@ -123,7 +123,7 @@ public partial class MainWindow
         b.Children.Add(row);
         b.Children.Add(new TextBlock
         {
-            Text = $"ffmpeg: {FfmpegWhere()}\nOffice: {(OfficeEngine.HasWord ? "Word " : "")}{(OfficeEngine.HasExcel ? "Excel " : "")}{(OfficeEngine.HasPowerPoint ? "PowerPoint" : "")}{(OfficeEngine.Any ? "" : Loc.T("settings.noOffice"))}\n{AppPaths.Name} 0.0.1 · © 2026 Onur AVCI · Creaps",
+            Text = $"ffmpeg: {FfmpegWhere()}\nOffice: {(OfficeEngine.HasWord ? "Word " : "")}{(OfficeEngine.HasExcel ? "Excel " : "")}{(OfficeEngine.HasPowerPoint ? "PowerPoint" : "")}{(OfficeEngine.Any ? "" : Loc.T("settings.noOffice"))}\n{AppPaths.Name} 0.0.2 · © 2026 Onur AVCI · Creaps",
             Foreground = Br("Dim"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
             ToolTip = Ff.Available ? Ff.FFmpeg : null   // the full path only on hover
         });
