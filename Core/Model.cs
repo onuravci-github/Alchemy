@@ -83,6 +83,7 @@ public sealed class Item : INotifyPropertyChanged
     public string Path { get; init; }
     public string Name => System.IO.Path.GetFileName(Path);
     public string Ext => System.IO.Path.GetExtension(Path).TrimStart('.').ToLowerInvariant();
+    public string SourceTitle => Ext.ToUpperInvariant();
     public string Base => System.IO.Path.GetFileNameWithoutExtension(Path);
     Kind _kind; public Kind Kind { get => _kind; set { _kind = value; On(); On(nameof(CanEdit)); On(nameof(KindGlyph)); On(nameof(KindBrush)); On(nameof(KindTint)); On(nameof(Details)); } }
     public string KindGlyph => Look.Of(_kind, Ext).glyph;
@@ -97,22 +98,27 @@ public sealed class Item : INotifyPropertyChanged
     /// <summary>Video, audio and animations have an edit window.</summary>
     public bool CanEdit => _kind is Kind.Video or Kind.Audio or Kind.Anim;
     public bool IsEdited => Opt.HasTrim || !_edit.IsEmpty;
-    public string EditSummary
+    /// <summary>Compact parts of the edit, e.g. ["0:03–0:12", "+6 dB", "64 colors"].</summary>
+    List<string> EditParts(bool full)
     {
-        get
-        {
-            var l = new List<string>();
-            if (Opt.HasTrim) l.Add(Loc.T("edit.sum.trim") + " " + Fmt.Time(Opt.TrimStart) + "–" + (Opt.TrimEnd > 0 ? Fmt.Time(Opt.TrimEnd) : "…"));
-            if (_edit.Mute) l.Add(Loc.T("edit.sum.mute"));
-            else if (_edit.VolumeDb != 0) l.Add(Loc.T("edit.sum.volume") + " " + (_edit.VolumeDb > 0 ? "+" : "") + _edit.VolumeDb.ToString("0.#", Loc.Culture) + " dB");
-            if (_edit.Normalize) l.Add(Loc.T("edit.sum.normalize"));
-            if (_edit.FadeIn > 0 || _edit.FadeOut > 0) l.Add(Loc.T("edit.sum.fade"));
-            if (_edit.HasGif) l.Add("GIF");
-            return l.Count == 0 ? null : Loc.T("edit.edited") + ": " + string.Join(" · ", l);
-        }
+        var l = new List<string>();
+        if (Opt.HasTrim) l.Add((full ? Loc.T("edit.sum.trim") + " " : "") + Fmt.Time(Opt.TrimStart) + "–" + (Opt.TrimEnd > 0 ? Fmt.Time(Opt.TrimEnd) : Info?.Duration > 0 ? Fmt.Time(Info.Duration) : "…"));
+        if (_edit.Mute) l.Add(Loc.T("edit.sum.mute"));
+        else if (_edit.VolumeDb != 0) l.Add((full ? Loc.T("edit.sum.volume") + " " : "") + (_edit.VolumeDb > 0 ? "+" : "−") + Math.Abs(_edit.VolumeDb).ToString("0.#", Loc.Culture) + " dB");
+        if (_edit.Normalize) l.Add(Loc.T("edit.sum.normalize"));
+        if (_edit.FadeIn > 0 || _edit.FadeOut > 0) l.Add(Loc.T("edit.sum.fade"));
+        if (_edit.GifColors > 0) l.Add(Loc.F("edit.colors", _edit.GifColors));
+        if (_edit.GifFps > 0) l.Add(_edit.GifFps + " fps");
+        if (_edit.GifWidth > 0) l.Add(_edit.GifWidth + " px");
+        if (!_edit.GifDither) l.Add(Loc.T("edit.sum.noDither"));
+        return l;
     }
+    /// <summary>Shown on the row: "0:03–0:12 · +6 dB · 64 colors".</summary>
+    public string EditShort => IsEdited ? string.Join(" · ", EditParts(false)) : null;
+    /// <summary>Tooltip: every edit with labels.</summary>
+    public string EditSummary => IsEdited ? Loc.T("edit.edited") + ": " + string.Join(" · ", EditParts(true)) : null;
     /// <summary>Call after Opt trim or Edit changed (refreshes the "edited" badge).</summary>
-    public void EditChanged() { On(nameof(Edit)); On(nameof(IsEdited)); On(nameof(EditSummary)); }
+    public void EditChanged() { On(nameof(Edit)); On(nameof(IsEdited)); On(nameof(EditSummary)); On(nameof(EditShort)); }
 
     MediaInfo _info; public MediaInfo Info { get => _info; set { _info = value; On(); On(nameof(Details)); } }
     Target _target; public Target Target { get => _target; set { _target = value; On(); On(nameof(TargetTitle)); On(nameof(TargetGlyph)); On(nameof(TargetBrush)); On(nameof(TargetTint)); } }

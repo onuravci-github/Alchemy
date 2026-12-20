@@ -419,3 +419,5 @@ edit.sum.mute=no sound
 edit.sum.volume=volume
 edit.sum.normalize=even volume
 edit.sum.fade=fade
+edit.button=Edit
+edit.sum.noDither=no dither

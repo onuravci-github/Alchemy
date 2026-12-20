@@ -418,4 +418,6 @@ edit.sum.trim=kırpıldı
 edit.sum.mute=sessiz
 edit.sum.volume=ses
 edit.sum.normalize=eşit ses
-edit.sum.fade=yumuşak geçiş
+edit.sum.fade=fade
+edit.button=Düzenle
+edit.sum.noDither=dither yok
