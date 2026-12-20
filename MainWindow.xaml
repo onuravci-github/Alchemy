@@ -135,7 +135,7 @@
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,10,0">
                                             <DockPanel>
-                                                <Border x:Name="editBadge" DockPanel.Dock="Right" CornerRadius="5" Padding="6,1,6,2" Margin="8,0,0,0" Background="#2A2340" VerticalAlignment="Center" MaxWidth="190"
+                                                <Border x:Name="editBadge" DockPanel.Dock="Right" CornerRadius="5" Padding="6,1,6,2" Margin="8,0,0,0" Background="#2A2340" VerticalAlignment="Center" MaxWidth="150"
                                                         Visibility="Collapsed" ToolTip="{Binding EditSummary}" Cursor="Hand" MouseLeftButtonUp="RowEditBadge_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="&#xE70F;" FontFamily="{StaticResource Icons}" FontSize="10" Foreground="#B79CFF" VerticalAlignment="Center" Margin="0,1,4,0"/>
@@ -148,7 +148,12 @@
                                         </StackPanel>
                                         <!-- target -->
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
-                                            <TextBlock Text="{Binding SourceTitle}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Sub}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Border CornerRadius="7" Padding="9,4" Background="{Binding KindTint}" MinWidth="64" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                    <TextBlock Text="{Binding KindGlyph}" FontFamily="{StaticResource Icons}" FontSize="12" Foreground="{Binding KindBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{Binding SourceTitle}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
+                                                </StackPanel>
+                                            </Border>
                                             <TextBlock Text="&#xE72A;" FontFamily="{StaticResource Icons}" FontSize="11" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                             <Border CornerRadius="7" Padding="9,4" Background="{Binding TargetTint}" MinWidth="64">
                                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
