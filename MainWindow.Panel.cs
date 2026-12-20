@@ -201,6 +201,7 @@ public partial class MainWindow
         {
             if (i.IsRunning) continue;
             a(i.Opt);
+            i.EditChanged();
             if (i.IsDone || i.IsError) i.Reset();
         }
         a(S.Last);

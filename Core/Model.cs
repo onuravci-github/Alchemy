@@ -38,6 +38,31 @@ public sealed class Options
     [JsonIgnore] public bool HasTrim => TrimStart > 0 || TrimEnd > 0;
 }
 
+/// <summary>
+/// Per-file edits made in the edit window (never remembered for the next files).
+/// Trimming lives in <see cref="Options.TrimStart"/>/<see cref="Options.TrimEnd"/> so the panel and the editor share it.
+/// </summary>
+public sealed class Edit
+{
+    public double VolumeDb;            // 0 = unchanged; e.g. +6 or -10
+    public bool Mute;                  // remove the audio track (video outputs)
+    public bool Normalize;             // loudnorm (EBU R128)
+    public double FadeIn, FadeOut;     // seconds of audio fade at the start / end (0 = off)
+    public int GifColors;              // 0 = automatic, else 256/128/64/32
+    public int GifFps;                 // 0 = automatic
+    public int GifWidth;               // 0 = automatic (px)
+    public bool GifDither = true;
+
+    public Edit Clone() => (Edit)MemberwiseClone();
+    public bool HasAudio => VolumeDb != 0 || Normalize || FadeIn > 0 || FadeOut > 0;
+    public bool HasGif => GifColors > 0 || GifFps > 0 || GifWidth > 0 || !GifDither;
+    public bool IsEmpty => !HasAudio && !Mute && !HasGif;
+
+    /// <summary>dB → volume percent (100 = unchanged).</summary>
+    public static double DbToPct(double db) => Math.Pow(10, db / 20) * 100;
+    public static double PctToDb(double pct) => pct <= 0 ? -60 : 20 * Math.Log10(pct / 100);
+}
+
 public sealed class MediaInfo
 {
     public double Duration;
@@ -59,7 +84,7 @@ public sealed class Item : INotifyPropertyChanged
     public string Name => System.IO.Path.GetFileName(Path);
     public string Ext => System.IO.Path.GetExtension(Path).TrimStart('.').ToLowerInvariant();
     public string Base => System.IO.Path.GetFileNameWithoutExtension(Path);
-    Kind _kind; public Kind Kind { get => _kind; set { _kind = value; On(); On(nameof(KindGlyph)); On(nameof(KindBrush)); On(nameof(KindTint)); On(nameof(Details)); } }
+    Kind _kind; public Kind Kind { get => _kind; set { _kind = value; On(); On(nameof(CanEdit)); On(nameof(KindGlyph)); On(nameof(KindBrush)); On(nameof(KindTint)); On(nameof(Details)); } }
     public string KindGlyph => Look.Of(_kind, Ext).glyph;
     public Brush KindBrush => Look.Of(_kind, Ext).color;
     public Brush KindTint => Look.Tint(Look.Of(_kind, Ext).color, 0x26);
@@ -68,6 +93,26 @@ public sealed class Item : INotifyPropertyChanged
     public Brush TargetTint => Look.Tint(Look.Of(_target).color);
     public long Size { get; init; }
     public Options Opt { get; set; } = new();
+    Edit _edit = new(); public Edit Edit { get => _edit; set { _edit = value ?? new(); EditChanged(); } }
+    /// <summary>Video, audio and animations have an edit window.</summary>
+    public bool CanEdit => _kind is Kind.Video or Kind.Audio or Kind.Anim;
+    public bool IsEdited => Opt.HasTrim || !_edit.IsEmpty;
+    public string EditSummary
+    {
+        get
+        {
+            var l = new List<string>();
+            if (Opt.HasTrim) l.Add(Loc.T("edit.sum.trim") + " " + Fmt.Time(Opt.TrimStart) + "–" + (Opt.TrimEnd > 0 ? Fmt.Time(Opt.TrimEnd) : "…"));
+            if (_edit.Mute) l.Add(Loc.T("edit.sum.mute"));
+            else if (_edit.VolumeDb != 0) l.Add(Loc.T("edit.sum.volume") + " " + (_edit.VolumeDb > 0 ? "+" : "") + _edit.VolumeDb.ToString("0.#", Loc.Culture) + " dB");
+            if (_edit.Normalize) l.Add(Loc.T("edit.sum.normalize"));
+            if (_edit.FadeIn > 0 || _edit.FadeOut > 0) l.Add(Loc.T("edit.sum.fade"));
+            if (_edit.HasGif) l.Add("GIF");
+            return l.Count == 0 ? null : Loc.T("edit.edited") + ": " + string.Join(" · ", l);
+        }
+    }
+    /// <summary>Call after Opt trim or Edit changed (refreshes the "edited" badge).</summary>
+    public void EditChanged() { On(nameof(Edit)); On(nameof(IsEdited)); On(nameof(EditSummary)); }
 
     MediaInfo _info; public MediaInfo Info { get => _info; set { _info = value; On(); On(nameof(Details)); } }
     Target _target; public Target Target { get => _target; set { _target = value; On(); On(nameof(TargetTitle)); On(nameof(TargetGlyph)); On(nameof(TargetBrush)); On(nameof(TargetTint)); } }

@@ -128,12 +128,16 @@ public static class Ff
     }
 
     // ---------- ffmpeg ----------
+    /// <summary>Tests: when set, <see cref="Run"/> hands the arguments here instead of starting ffmpeg.</summary>
+    public static Action<string> Capture;
+
     /// <summary>
     /// Runs ffmpeg. <paramref name="duration"/> is the expected output duration (s), used for progress.
     /// On failure, throws a UserError with ffmpeg's last lines.
     /// </summary>
     public static void Run(string args, double duration, Action<double> progress, CancellationToken ct)
     {
+        if (Capture != null) { Capture(args); return; }
         Require(ct);
         var psi = new ProcessStartInfo(FFmpeg, "-hide_banner -nostdin -y -loglevel error -progress pipe:1 -nostats " + args)
         {

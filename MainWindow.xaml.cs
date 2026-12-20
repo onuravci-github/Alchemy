@@ -326,6 +326,27 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.DataContext is Item it && (it.OutputFolder ?? it.Outputs.FirstOrDefault()) is string p) Runner.OpenFolder(p);
     }
 
+    void RowEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is Item it) OpenEditor(it);
+    }
+
+    void RowEditBadge_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is Item it) { e.Handled = true; OpenEditor(it); }
+    }
+
+    void OpenEditor(Item it)
+    {
+        if (it.IsRunning || !it.CanEdit) return;
+        if (EditWindow.Open(this, it))
+        {
+            if (it.IsDone || it.IsError) it.Reset();
+            BuildPanel();   // the trim fields in the panel show the new range
+            UpdateGo();
+        }
+    }
+
     void RowRemove_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not Item it || it.IsRunning) return;

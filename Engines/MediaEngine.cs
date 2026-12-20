@@ -14,7 +14,8 @@ public static class MediaEngine
     // ---------------- single file ----------------
     public static void Convert(Item it, Target t, string outPath, Action<double> progress, CancellationToken ct)
     {
-        var o = it.Opt;
+        var e = it.Edit ?? new Edit();
+        var o = Effective(it.Opt, e);
         var info = it.Info ?? Ff.Info(it.Path) ?? new MediaInfo();
 
         if (it.Kind == Kind.Subtitle)
@@ -37,11 +38,11 @@ public static class MediaEngine
         switch (t.Id)
         {
             case "mp4" or "mp4-hevc" or "mkv" or "mov" or "webm" or "avi" or "wmv":
-                VideoOut(it, info, t, input, outDur, outPath, progress, ct);
+                VideoOut(it, o, e, info, t, input, outDur, outPath, progress, ct);
                 return;
             case "gif" or "webp-anim":
                 {
-                    var vf = AnimFilter(o, info, t, VideoFilters(o, info, includeScale: false));
+                    var vf = AnimFilter(o, info, t, VideoFilters(o, info, includeScale: false), e);
                     var enc = t.Id == "gif" ? "-loop 0" : $"-c:v libwebp_anim -loop 0 -lossless 0 -compression_level 4 -q:v {new[] { 50, 65, 78, 90 }[o.Quality]}";
                     Ff.Run($"{input} -filter_complex \"{vf}\" -an {enc} {Q(outPath)}", outDur, progress, ct);
                     return;
@@ -49,7 +50,7 @@ public static class MediaEngine
             case "audio-video":
                 {
                     int w = 1280, h = 720;
-                    var af = AudioFilters(o);
+                    var af = AudioFilters(o, e, outDur);
                     string a = af.Length > 0 ? $"[0:a]{af},asplit[a1][a2]" : "[0:a]asplit[a1][a2]";
                     var fc = $"{a};color=c=0x0E1020:s={w}x{h}:r=30[bg];" +
                              $"[a1]showwaves=s={w}x{h / 2}:mode=cline:rate=30:colors=0xFF4D6D|0x4D8DFF:scale=sqrt:split_channels=0,format=rgba[wv];" +
@@ -78,7 +79,7 @@ public static class MediaEngine
 
         // ---- audio outputs ----
         if (!info.HasAudio) throw new UserError(Loc.T("err.noAudio"));
-        var afs = AudioFilters(o);
+        var afs = AudioFilters(o, e, outDur);
         string afArg = afs.Length > 0 ? $"-af \"{afs}\"" : "";
         bool cover = info.HasCover && it.Kind == Kind.Audio && t.Id is "mp3" or "flac" or "m4a";
         string codec = t.Id switch
@@ -110,13 +111,12 @@ public static class MediaEngine
     }
 
     // ---------------- video output ----------------
-    static void VideoOut(Item it, MediaInfo info, Target t, string input, double outDur, string outPath, Action<double> progress, CancellationToken ct)
+    static void VideoOut(Item it, Options o, Edit e, MediaInfo info, Target t, string input, double outDur, string outPath, Action<double> progress, CancellationToken ct)
     {
-        var o = it.Opt;
         if (!info.HasVideo) throw new UserError(Loc.T("err.noVideo"));
 
         // 1) without re-encoding (remux): instant and lossless
-        if (o.FastCopy && !o.HasVideoEdits && !o.HasTrim && !o.Normalize && !o.Mono && it.Ext != t.Ext && CanCopy(info, t))
+        if (o.FastCopy && !o.HasVideoEdits && !o.HasTrim && !o.Normalize && !o.Mono && !e.HasAudio && it.Ext != t.Ext && CanCopy(info, t))
         {
             try
             {
@@ -148,7 +148,7 @@ public static class MediaEngine
         for (int attempt = 0; attempt < 3; attempt++)
         {
             var vf = VideoFilters(opt, info, includeScale: true);
-            var af = AudioFilters(opt);
+            var af = AudioFilters(opt, e, outDur);
             string vfArg = vf.Count > 0 ? $"-vf \"{string.Join(",", vf)}\"" : "";
             string afArg = !opt.Mute && af.Length > 0 ? $"-af \"{af}\"" : "";
             string vcodec, acodec, extra = "";
@@ -243,7 +243,18 @@ public static class MediaEngine
         return l;
     }
 
-    static string AudioFilters(Options o)
+    /// <summary>Panel options with the edit window's mute / normalize folded in (a copy; the item is not changed).</summary>
+    public static Options Effective(Options opt, Edit e)
+    {
+        var o = opt.Clone();
+        if (e == null) return o;
+        if (e.Mute) o.Mute = true;
+        if (e.Normalize) o.Normalize = true;
+        return o;
+    }
+
+    /// <summary>Speed, normalize, volume, fades (<paramref name="outDur"/> = output length, needed for the fade-out).</summary>
+    public static string AudioFilters(Options o, Edit e = null, double outDur = 0)
     {
         var l = new List<string>();
         if (o.Speed is > 0.1 and < 10 && o.Speed != 1)
@@ -254,21 +265,32 @@ public static class MediaEngine
             l.Add("atempo=" + F(s));
         }
         if (o.Normalize) l.Add("loudnorm=I=-16:TP=-1.5:LRA=11");
+        if (e != null)
+        {
+            // after loudnorm, so a level change still applies on top of the even level
+            if (e.VolumeDb != 0) l.Add($"volume={F(Math.Clamp(e.VolumeDb, -60, 30))}dB");
+            double fi = Math.Max(0, e.FadeIn), fo = Math.Max(0, e.FadeOut);
+            if (outDur > 0 && fi + fo > outDur) { double k = outDur / (fi + fo); fi *= k; fo *= k; }
+            if (fi > 0) l.Add($"afade=t=in:st=0:d={F(fi)}");
+            if (fo > 0 && outDur > 0) l.Add($"afade=t=out:st={F(Math.Max(0, outDur - fo))}:d={F(fo)}");
+        }
         return string.Join(",", l);
     }
 
     /// <summary>GIF / animated WEBP: frame rate + width depend on quality; palette-based for GIF.</summary>
-    static string AnimFilter(Options o, MediaInfo info, Target t, List<string> pre)
+    public static string AnimFilter(Options o, MediaInfo info, Target t, List<string> pre, Edit e = null)
     {
-        int fps = o.Fps > 0 ? o.Fps : new[] { 10, 12, 15, 20 }[o.Quality];
+        int fps = e?.GifFps > 0 ? e.GifFps : o.Fps > 0 ? o.Fps : new[] { 10, 12, 15, 20 }[o.Quality];
         if (info.Fps > 0 && fps > info.Fps) fps = (int)Math.Round(info.Fps);
         int w = o.VideoHeight > 0 ? o.VideoHeight * 16 / 9 : new[] { 320, 400, 480, 640 }[o.Quality];
         if (o.VideoHeight > 0 && info.Width > 0 && info.Height > 0) w = (int)(o.VideoHeight * (double)info.Width / info.Height);
+        if (e?.GifWidth > 0) w = e.GifWidth;
         if (info.Width > 0 && w > info.Width) w = info.Width;
         var l = new List<string>(pre) { $"fps={fps}", $"scale={w}:-2:flags=lanczos" };
         string chain = "[0:v]" + string.Join(",", l);
         return t.Id == "gif"
-            ? chain + ",split[a][b];[a]palettegen=stats_mode=diff:max_colors=" + (o.Quality == 0 ? 128 : 256) + "[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle"
+            ? chain + ",split[a][b];[a]palettegen=stats_mode=diff:max_colors=" + (e?.GifColors is int c && c is >= 2 and <= 256 ? c : o.Quality == 0 ? 128 : 256) +
+              "[p];[b][p]paletteuse=dither=" + (e?.GifDither == false ? "none" : "sierra2_4a") + ":diff_mode=rectangle"
             : chain;
     }
 

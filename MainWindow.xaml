@@ -133,7 +133,16 @@
                                             </Grid>
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,10,0">
-                                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
+                                            <DockPanel>
+                                                <Border x:Name="editBadge" DockPanel.Dock="Right" CornerRadius="5" Padding="6,1,6,2" Margin="8,0,0,0" Background="#2A2340" VerticalAlignment="Center"
+                                                        Visibility="Collapsed" ToolTip="{Binding EditSummary}" Cursor="Hand" MouseLeftButtonUp="RowEditBadge_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE70F;" FontFamily="{StaticResource Icons}" FontSize="10" Foreground="#B79CFF" VerticalAlignment="Center" Margin="0,1,4,0"/>
+                                                        <TextBlock Text="{l:T edit.edited}" FontSize="11" Foreground="#B79CFF" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
+                                            </DockPanel>
                                             <TextBlock Text="{Binding Details}" FontSize="12" Foreground="{StaticResource Sub}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                         <!-- target -->
@@ -172,11 +181,18 @@
                                             </Grid>
                                         </Grid>
                                         <StackPanel x:Name="rowBtns" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0" Opacity="0">
+                                            <Button x:Name="btnEdit" Style="{StaticResource IconBtn}" Content="&#xE70F;" FontSize="13" ToolTip="{l:T row.edit}" Width="32" Click="RowEdit_Click" Visibility="Collapsed"/>
                                             <Button x:Name="btnShow" Style="{StaticResource IconBtn}" Content="&#xE838;" ToolTip="{l:T row.showResult}" Width="32" Click="RowShow_Click" Visibility="Collapsed"/>
                                             <Button x:Name="btnRemove" Style="{StaticResource IconBtn}" Content="&#xE711;" FontSize="12" ToolTip="{l:T row.remove}" Width="32" Click="RowRemove_Click"/>
                                         </StackPanel>
                                     </Grid>
                                     <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding CanEdit}" Value="True">
+                                            <Setter TargetName="btnEdit" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsEdited}" Value="True">
+                                            <Setter TargetName="editBadge" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                                             <Setter TargetName="rowBtns" Property="Opacity" Value="1"/>
                                         </DataTrigger>
