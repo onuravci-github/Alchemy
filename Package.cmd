@@ -11,7 +11,7 @@ set "PACK=%CREAPS_PACK%"
 if "%PACK%"=="" set "PACK=%~dp0..\CreapsInstaller\Dist\creaps-pack.exe"
 if not exist "%PACK%" (echo creaps-pack.exe not found. Run CreapsInstaller\Package.cmd first, or set CREAPS_PACK. & goto failed)
 "%PACK%" Installer\manifest.json --out Dist >> package.log 2>&1 || goto failed
-echo OK: Dist\Alchemy-0.0.2-Setup.exe
+echo OK: Dist\Alchemy-0.0.5-Setup.exe
 goto end
 :failed
 echo FAILED - see package.log

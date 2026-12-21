@@ -121,12 +121,79 @@ public partial class MainWindow
         log.Click += (_, _) => Runner.Open(Ff.LogPath);
         row.Children.Add(log);
         b.Children.Add(row);
+        AddCreapsRow(b);
         b.Children.Add(new TextBlock
         {
-            Text = $"ffmpeg: {FfmpegWhere()}\nOffice: {(OfficeEngine.HasWord ? "Word " : "")}{(OfficeEngine.HasExcel ? "Excel " : "")}{(OfficeEngine.HasPowerPoint ? "PowerPoint" : "")}{(OfficeEngine.Any ? "" : Loc.T("settings.noOffice"))}\n{AppPaths.Name} 0.0.2 · © 2026 Onur AVCI · Creaps",
+            Text = $"ffmpeg: {FfmpegWhere()}\nOffice: {(OfficeEngine.HasWord ? "Word " : "")}{(OfficeEngine.HasExcel ? "Excel " : "")}{(OfficeEngine.HasPowerPoint ? "PowerPoint" : "")}{(OfficeEngine.Any ? "" : Loc.T("settings.noOffice"))}\n{AppPaths.Name} {AppUpdates.Version} · © 2026 Onur AVCI · Creaps",
             Foreground = Br("Dim"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
             ToolTip = Ff.Available ? Ff.FFmpeg : null   // the full path only on hover
         });
+    }
+
+    /// <summary>Settings → "Creaps": Creaps Hub (open / install), send feedback, buy me a coffee (hidden for now).</summary>
+    void AddCreapsRow(StackPanel b)
+    {
+        b.Children.Add(new Border { Height = 1, Background = Br("Line"), Margin = new Thickness(0, 14, 0, 12) });
+        b.Children.Add(new TextBlock { Text = "Creaps", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
+
+        // Creaps Hub: four app tiles, a line about it, Open / Install
+        var hub = new Grid();
+        hub.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        hub.ColumnDefinitions.Add(new ColumnDefinition());
+        hub.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var tiles = new GeometryGroup();
+        foreach (var (x, y) in new[] { (0.0, 0.0), (7.5, 0.0), (0.0, 7.5) }) tiles.Children.Add(new RectangleGeometry(new Rect(x, y, 5.5, 5.5), 1.6, 1.6));
+        tiles.Children.Add(new RectangleGeometry(new Rect(7.5, 7.5, 5.5, 5.5), 2.75, 2.75));
+        hub.Children.Add(new Border
+        {
+            Width = 32, Height = 32, CornerRadius = new CornerRadius(9), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
+            Background = (Brush)new BrushConverter().ConvertFromString("#2A2340"),
+            Child = new System.Windows.Shapes.Path { Data = tiles, Fill = Br("Grad"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        });
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        texts.Children.Add(new TextBlock { Text = "Creaps Hub" });
+        var status = new TextBlock { FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+        texts.Children.Add(status);
+        Grid.SetColumn(texts, 1);
+        hub.Children.Add(texts);
+        var hubBtn = new Button { Style = (Style)FindResource("Btn"), Padding = new Thickness(10, 5, 10, 5), MinWidth = 90, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(hubBtn, 2);
+        hub.Children.Add(hubBtn);
+        b.Children.Add(hub);
+        void Refresh()
+        {
+            bool busy = HubLink.Installing, failed = !busy && HubLink.Failed;
+            hubBtn.IsEnabled = !busy;
+            hubBtn.Content = busy
+                ? (HubLink.Progress >= 0 ? Loc.F("creaps.hubInstallingPct", HubLink.Progress * 100) : Loc.T("creaps.hubInstalling"))
+                : Loc.T(HubLink.Installed ? "creaps.hubOpen" : "creaps.hubInstall");
+            status.Text = Loc.T(failed ? "creaps.hubFailed" : "creaps.hubAbout");
+            status.Foreground = Br(failed ? "Amber" : "Dim");
+        }
+        Refresh();
+        hubBtn.Click += (_, _) => { HubLink.OpenOrInstall(); Refresh(); };
+        HubLink.Changed += Refresh;
+        var pop = _pop;
+        pop.Closed += (_, _) => HubLink.Changed -= Refresh;
+
+        // feedback (left), coffee (right)
+        var row = new Grid { Margin = new Thickness(-6, 10, 0, 0) };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var fbContent = new StackPanel { Orientation = Orientation.Horizontal };
+        fbContent.Children.Add(new TextBlock { Text = "\uE715", FontFamily = (FontFamily)FindResource("Icons"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 0) });
+        fbContent.Children.Add(new TextBlock { Text = Loc.T("creaps.feedback"), VerticalAlignment = VerticalAlignment.Center });
+        var fb = new Button { Style = (Style)FindResource("LinkBtn"), Content = fbContent, ToolTip = Loc.T("creaps.feedbackTip"), HorizontalAlignment = HorizontalAlignment.Left };
+        fb.Click += (_, _) => { HubLink.SendFeedback(); pop.IsOpen = false; };
+        row.Children.Add(fb);
+        if (HubLink.CoffeeVisible)
+        {
+            var coffee = new Button { Style = (Style)FindResource("CoffeeBtn"), Content = Loc.T("creaps.coffee"), VerticalAlignment = VerticalAlignment.Center };
+            coffee.Click += (_, _) => { HubLink.BuyCoffee(); pop.IsOpen = false; };
+            Grid.SetColumn(coffee, 1);
+            row.Children.Add(coffee);
+        }
+        b.Children.Add(row);
     }
 
     /// <summary>Where ffmpeg comes from, in words (no local path on screen).</summary>

@@ -421,3 +421,14 @@ edit.sum.normalize=eşit ses
 edit.sum.fade=fade
 edit.button=Düzenle
 edit.sum.noDither=dither yok
+
+# ---------- Ayarlar → Creaps ----------
+creaps.hubAbout=Tüm Creaps uygulamaları tek yerde.
+creaps.hubOpen=Creaps Hub'ı aç
+creaps.hubInstall=Creaps Hub'ı kur
+creaps.hubInstalling=Kuruluyor…
+creaps.hubInstallingPct=Kuruluyor… %{0:0}
+creaps.hubFailed=Creaps Hub kurulamadı. Bağlantını denetleyip yeniden dene.
+creaps.feedback=Geri bildirim gönder
+creaps.feedbackTip=Creaps'e hazır bir e-posta taslağı açar: öneri, hata, soru.
+creaps.coffee=Bana bir kahve ısmarla

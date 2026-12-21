@@ -421,3 +421,14 @@ edit.sum.normalize=even volume
 edit.sum.fade=fade
 edit.button=Edit
 edit.sum.noDither=no dither
+
+# ---------- Settings → Creaps ----------
+creaps.hubAbout=All Creaps apps in one place.
+creaps.hubOpen=Open Creaps Hub
+creaps.hubInstall=Install Creaps Hub
+creaps.hubInstalling=Installing…
+creaps.hubInstallingPct=Installing… {0:0}%
+creaps.hubFailed=Couldn't install Creaps Hub. Check your connection and try again.
+creaps.feedback=Send feedback
+creaps.feedbackTip=Opens a ready-made email to Creaps: ideas, bugs, questions.
+creaps.coffee=Buy me a coffee

@@ -24,6 +24,9 @@ public static class AppUpdates
 
     public static bool Enabled => Installed != null;
 
+    /// <summary>The running version: the installed one, else the build's own version (dev builds).</summary>
+    public static string Version => Installed?.Version ?? typeof(AppUpdates).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+
     public static void Prepare()
     {
 #if LOCAL_TESTS
