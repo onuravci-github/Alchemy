@@ -19,7 +19,15 @@ public static class AppPaths
     static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
     public static string Data => IsOverride ? Root : Path.Combine(AppData, "Creaps", Name);
+#if MAC
+    static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    /// <summary>~/Library/Caches/Creaps.Alchemy (log and cache); settings are in ~/Library/Application Support/Creaps/Alchemy.</summary>
+    public static string Cache => IsOverride ? Path.Combine(Root, "cache") : Path.Combine(Home, "Library", "Caches", Id);
+    /// <summary>Where the user's Quick Actions live (a sandbox folder in tests).</summary>
+    public static string Services => IsOverride ? Path.Combine(Root, "Services") : Path.Combine(Home, "Library", "Services");
+#else
     public static string Cache => IsOverride ? Path.Combine(Root, "cache") : Path.Combine(LocalAppData, "Creaps", Name);
+#endif
     public static string TempRoot => IsOverride ? Path.Combine(Root, "temp") : Path.Combine(Path.GetTempPath(), Id);
     /// <summary>Shared ffmpeg folder of the Creaps apps. Tests: CREAPS_FFMPEG_DIR, then CREAPS_DATA_DIR\ffmpeg.</summary>
     public static string SharedFfmpeg =>

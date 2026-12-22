@@ -1,0 +1,5 @@
+NSDesktopFolderUsageDescription = "Alchemy reads the files you choose and saves the converted ones next to them.";
+NSDocumentsFolderUsageDescription = "Alchemy reads the files you choose and saves the converted ones next to them.";
+NSDownloadsFolderUsageDescription = "Alchemy reads the files you choose and saves the converted ones next to them.";
+NSRemovableVolumesUsageDescription = "Alchemy reads the files you choose and saves the converted ones next to them.";
+NSNetworkVolumesUsageDescription = "Alchemy reads the files you choose and saves the converted ones next to them.";

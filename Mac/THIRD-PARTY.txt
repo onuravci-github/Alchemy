@@ -1,0 +1,16 @@
+Alchemy for macOS contains software by others:
+
+FFmpeg 9.1 (Contents/Helpers/ffmpeg, ffprobe): GNU GPL v3, see LICENSE-FFmpeg.txt
+  A separate program that Alchemy starts; it is not part of Alchemy's code.
+  Build: Martin Riedl, https://ffmpeg.martin-riedl.de (macOS release builds 1795207104_9.1 arm64, 1795212433_9.1 amd64)
+  Build script with the exact libraries: https://git.martin-riedl.de/ffmpeg/build-script
+  FFmpeg source: https://github.com/FFmpeg/FFmpeg/tree/release/9.1 · https://ffmpeg.org/download.html
+PDFium (libpdfium.dylib): Apache License 2.0 / BSD 3-Clause, https://pdfium.googlesource.com/pdfium/ · binaries: https://github.com/bblanchon/pdfium-binaries
+Avalonia: MIT, https://github.com/AvaloniaUI/Avalonia
+SkiaSharp and HarfBuzzSharp: MIT, https://github.com/mono/SkiaSharp · Skia: BSD 3-Clause, https://skia.org · HarfBuzz: MIT, https://github.com/harfbuzz/harfbuzz
+Svg.Skia: MIT, https://github.com/wieslawsoltes/Svg.Skia
+PDFsharp: MIT, https://github.com/empira/PDFsharp
+PdfPig: Apache License 2.0, https://github.com/UglyToad/PdfPig
+.NET: MIT, https://github.com/dotnet/runtime
+
+License texts: https://www.apache.org/licenses/LICENSE-2.0 · https://opensource.org/license/mit · https://opensource.org/license/bsd-3-clause

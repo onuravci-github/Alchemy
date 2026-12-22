@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>Creaps.Alchemy</string>
+  <key>CFBundleName</key><string>Alchemy</string>
+  <key>CFBundleDisplayName</key><string>Alchemy</string>
+  <key>CFBundleExecutable</key><string>Alchemy</string>
+  <key>CFBundleIconFile</key><string>Alchemy</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@VERSION@</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>tr</string></array>
+  <key>LSMinimumSystemVersion</key><string>@MINOS@</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Onur AVCI</string>
+  <!-- "Open With" and drops on the Dock icon; "Alternate": Alchemy never becomes the default app for these files -->
+  <key>CFBundleDocumentTypes</key><array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Media, images, PDF, tables</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array>
+        <string>public.movie</string><string>public.audio</string><string>public.image</string><string>com.adobe.pdf</string>
+        <string>public.comma-separated-values-text</string><string>public.json</string><string>public.folder</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Media and subtitles without a system type</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key><array>
+        <string>mkv</string><string>webm</string><string>flv</string><string>wmv</string><string>ogv</string><string>vob</string><string>rmvb</string><string>flac</string><string>ogg</string><string>oga</string><string>opus</string><string>wma</string><string>mka</string><string>ape</string><string>wv</string>
+        <string>avif</string><string>jxl</string><string>qoi</string><string>dds</string><string>pcx</string><string>srt</string><string>vtt</string><string>ass</string><string>ssa</string><string>sub</string>
+      </array>
+    </dict>
+  </array>
+  <!-- asked by macOS when a result is written next to a file in one of these places (Turkish: tr.lproj) -->
+  <key>NSDesktopFolderUsageDescription</key><string>Alchemy reads the files you choose and saves the converted ones next to them.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Alchemy reads the files you choose and saves the converted ones next to them.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Alchemy reads the files you choose and saves the converted ones next to them.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Alchemy reads the files you choose and saves the converted ones next to them.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Alchemy reads the files you choose and saves the converted ones next to them.</string>
+</dict></plist>

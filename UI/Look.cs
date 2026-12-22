@@ -1,11 +1,20 @@
+#if MAC
+using Avalonia.Media;
+using SolidColorBrush = Avalonia.Media.Immutable.ImmutableSolidColorBrush;
+#else
 using System.Windows.Media;
+#endif
 
 namespace Alchemy;
 
 /// <summary>Icon (Segoe icon font) and color for each kind / format, so it is clear at a glance what it is.</summary>
 public static class Look
 {
+#if MAC
+    static SolidColorBrush B(string hex) => new(Color.Parse(hex));
+#else
     static SolidColorBrush B(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
+#endif
 
     public static readonly SolidColorBrush
         Video = B("#FF4D6D"), Anim = B("#FF6FD0"), Audio = B("#B57BFF"), Image = B("#36B9FF"),
@@ -57,8 +66,12 @@ public static class Look
     };
 
     /// <summary>Translucent version of the color (for label backgrounds).</summary>
+#if MAC
+    public static SolidColorBrush Tint(SolidColorBrush b, byte alpha = 0x2E) => new(Color.FromArgb(alpha, b.Color.R, b.Color.G, b.Color.B));
+#else
     public static SolidColorBrush Tint(SolidColorBrush b, byte alpha = 0x2E)
     {
         var c = b.Color; var t = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B)); t.Freeze(); return t;
     }
+#endif
 }

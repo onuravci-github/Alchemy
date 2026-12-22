@@ -6,13 +6,33 @@ namespace Alchemy;
 public static class MediaEngine
 {
     static string F(double v) => Ff.F(v);
-    static string Q(string p) => "\"" + p + "\"";
+    static string Q(string p) => Ff.Q(p);
 
     static readonly int[] AacKbps = [96, 128, 192, 256];
     static readonly int[] Mp3Kbps = [128, 192, 256, 320];
 
+#if MAC
+    [ThreadStatic] static bool _hardware, _processorOnly;
+    /// <summary>The Mac's media engine refuses some videos (very large ones, for example): those are encoded by the processor instead.</summary>
+    static void OrProcessor(Action run)
+    {
+        _hardware = false;
+        try { run(); }
+        catch (UserError e) when (_hardware && !_processorOnly)
+        {
+            Ff.Log("hardware encoding failed, using the processor: " + e.Message);
+            _processorOnly = true;
+            try { run(); } finally { _processorOnly = false; }
+        }
+    }
+    static bool Hardware(bool available) => available && Program.S.UseGpu && !_processorOnly && (_hardware = true);
+#else
+    static void OrProcessor(Action run) => run();
+#endif
+
     // ---------------- single file ----------------
-    public static void Convert(Item it, Target t, string outPath, Action<double> progress, CancellationToken ct)
+    public static void Convert(Item it, Target t, string outPath, Action<double> progress, CancellationToken ct) => OrProcessor(() => ConvertOnce(it, t, outPath, progress, ct));
+    static void ConvertOnce(Item it, Target t, string outPath, Action<double> progress, CancellationToken ct)
     {
         var e = it.Edit ?? new Edit();
         var o = Effective(it.Opt, e);
@@ -72,7 +92,7 @@ public static class MediaEngine
                     double at = info.Duration > 0 ? start + inDur * 0.4 : 0;
                     var vf = VideoFilters(o, info, includeScale: true);
                     var f = vf.Count > 0 ? $"-vf \"{string.Join(",", vf)}\"" : "";
-                    Ff.Run($"-ss {F(at)} -i {Q(it.Path)} {f} -frames:v 1 -q:v 2 {Q(outPath)}", 0, null, ct);
+                    Ff.Run($"-ss {F(at)} -i {Q(it.Path)} {f} -frames:v 1 -update 1 -q:v 2 {Q(outPath)}", 0, null, ct);
                     return;
                 }
         }
@@ -189,18 +209,29 @@ public static class MediaEngine
 
     static string H264(Options o, bool rated, double kbps = 0)
     {
+#if MAC
+        // Apple's media engine: constant quality 1…100 (higher is better), or a bitrate for the target size
+        if (Hardware(Ff.VideoToolbox))
+            return "-c:v h264_videotoolbox " + (rated ? Rate(kbps) : $"-q:v {new[] { 42, 55, 65, 76 }[o.Quality]}") + " -pix_fmt yuv420p -profile:v high";
+#else
         if (Ff.Nvenc && Program.S.UseGpu)
             return "-c:v h264_nvenc -preset p5 -tune hq -spatial-aq 1 -rc vbr " +
                    (rated ? Rate(kbps) + " -multipass fullres" : $"-cq {new[] { 30, 26, 22, 19 }[o.Quality]} -b:v 0") + " -pix_fmt yuv420p -profile:v high";
+#endif
         return $"-c:v libx264 -preset {(o.Quality == 3 ? "slow" : o.Quality == 0 ? "faster" : "medium")} " +
                (rated ? Rate(kbps) : $"-crf {new[] { 28, 23, 20, 17 }[o.Quality]}") + " -pix_fmt yuv420p";
     }
 
     static string Hevc(Options o, double kbps)
     {
+#if MAC
+        if (Hardware(Ff.VideoToolboxHevc))
+            return "-c:v hevc_videotoolbox " + (kbps > 0 ? Rate(kbps) : $"-q:v {new[] { 38, 50, 60, 72 }[o.Quality]}") + " -pix_fmt yuv420p";
+#else
         if (Ff.NvencHevc && Program.S.UseGpu)
             return "-c:v hevc_nvenc -preset p5 -tune hq -spatial-aq 1 -rc vbr " +
                    (kbps > 0 ? Rate(kbps) + " -multipass fullres" : $"-cq {new[] { 32, 28, 24, 21 }[o.Quality]} -b:v 0") + " -pix_fmt yuv420p";
+#endif
         return "-c:v libx265 -preset medium " + (kbps > 0 ? Rate(kbps) : $"-crf {new[] { 30, 26, 23, 20 }[o.Quality]}") + " -pix_fmt yuv420p";
     }
 
@@ -296,7 +327,8 @@ public static class MediaEngine
 
     // ---------------- merging ----------------
     /// <summary>Joins videos (or audio) end to end; sizes are matched to the first video.</summary>
-    public static void Merge(List<Item> items, Target t, string outPath, Action<double> progress, CancellationToken ct)
+    public static void Merge(List<Item> items, Target t, string outPath, Action<double> progress, CancellationToken ct) => OrProcessor(() => MergeOnce(items, t, outPath, progress, ct));
+    static void MergeOnce(List<Item> items, Target t, string outPath, Action<double> progress, CancellationToken ct)
     {
         var infos = items.Select(i => i.Info ?? Ff.Info(i.Path) ?? new MediaInfo()).ToList();
         var o = items[0].Opt;
@@ -380,7 +412,9 @@ public static class MediaEngine
     }
 
     /// <summary>Slideshow video or animated GIF/WEBP from images (images must already be converted to PNG).</summary>
-    public static void Slideshow(List<string> pngs, Options o, Target t, string outPath, int W, int H, Action<double> progress, CancellationToken ct)
+    public static void Slideshow(List<string> pngs, Options o, Target t, string outPath, int W, int H, Action<double> progress, CancellationToken ct) =>
+        OrProcessor(() => SlideshowOnce(pngs, o, t, outPath, W, H, progress, ct));
+    static void SlideshowOnce(List<string> pngs, Options o, Target t, string outPath, int W, int H, Action<double> progress, CancellationToken ct)
     {
         bool video = t.Id == "slideshow";
         double dur = video ? Math.Max(0.5, o.SlideSec) : Math.Max(0.1, o.SlideSec > 0 ? Math.Min(o.SlideSec, 2) : 1);

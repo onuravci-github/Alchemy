@@ -1,9 +1,7 @@
-using System.Diagnostics;
-
 namespace Alchemy;
 
 /// <summary>Routes each job to the right engine, determines the output path, and runs the queue in parallel.</summary>
-public sealed class Runner
+public sealed partial class Runner
 {
     readonly Settings S;
     public Runner(Settings s) { S = s; }
@@ -215,7 +213,7 @@ public sealed class Runner
 
     List<string> Frames(Item it, Target t, string folder, Action<double> prog, CancellationToken ct)
     {
-        var pattern = Path.Combine(folder, it.Base + "_%05d." + t.Ext);
+        var pattern = Path.Combine(folder, it.Base).Replace("%", "%%") + "_%05d." + t.Ext;   // a "%" in the name is not a pattern
         MediaEngine.Convert(it, t, pattern, prog, ct);
         return Directory.GetFiles(folder).OrderBy(f => f).ToList();
     }
@@ -313,7 +311,7 @@ public sealed class Runner
     /// Based on CPU count and currently free RAM: large images and video encoders can hold hundreds of MB,
     /// and 12 light jobs running at once used to reach 2 GB.
     /// </summary>
-    public (int heavy, int light) Slots() => Slots(Environment.ProcessorCount, FreeRamMb(), Ff.Nvenc && S.UseGpu, S.Parallel);
+    public (int heavy, int light) Slots() => Slots(Environment.ProcessorCount, FreeRamMb(), Ff.Gpu && S.UseGpu, S.Parallel);
 
     /// <summary>
     /// Estimated RAM per video job (MB; in a separate ffmpeg process): H.265 1080p ~1.2 GB on CPU, ~0.9 GB on GPU (measured).
@@ -353,36 +351,6 @@ public sealed class Runner
         return baseMb;
     }
 
-    /// <summary>Available physical memory (MB).</summary>
-    public static long FreeRamMb()
-    {
-        var m = new MEMORYSTATUSEX { dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MEMORYSTATUSEX>() };
-        return GlobalMemoryStatusEx(ref m) ? (long)(m.ullAvailPhys / 1048576) : 2048;
-    }
-
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    struct MEMORYSTATUSEX
-    {
-        public uint dwLength, dwMemoryLoad;
-        public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual;
-    }
-    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX m);
-
     public static bool IsHeavy(Item it) => it.Kind is Kind.Video || it.Kind == Kind.Anim && it.Target?.Group == Group.Video
                                            || it.Target?.Id is "avif" or "audio-video";
-
-    public static void OpenFolder(string path)
-    {
-        try
-        {
-            if (File.Exists(path)) Process.Start("explorer.exe", $"/select,\"{path}\"");
-            else if (Directory.Exists(path)) Process.Start("explorer.exe", $"\"{path}\"");
-        }
-        catch { }
-    }
-
-    public static void Open(string path)
-    {
-        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch { }
-    }
 }

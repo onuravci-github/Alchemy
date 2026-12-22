@@ -11,22 +11,30 @@ public static class Ff
     static string _ffmpeg, _ffprobe;
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    /// <summary>Path to ffmpeg.exe; null if not found.</summary>
-    public static string FFmpeg => _ffmpeg ??= Find("ffmpeg.exe");
-    public static string FFprobe => _ffprobe ??= Find("ffprobe.exe");
+    /// <summary>Path to ffmpeg; null if not found.</summary>
+    public static string FFmpeg => _ffmpeg ??= Find("ffmpeg");
+    public static string FFprobe => _ffprobe ??= Find("ffprobe");
     public static bool Available => FFmpeg != null && FFprobe != null;
 
-    /// <summary>Search order: app folder\ffmpeg → shared Creaps folder → PATH.</summary>
+    /// <summary>Search order: app folder\ffmpeg → shared Creaps folder → PATH. On a Mac first the app package (Contents/Helpers), and Homebrew before PATH.</summary>
     public static IEnumerable<string> SearchDirs()
     {
+#if MAC
+        yield return BundleDir;
+#endif
         yield return Path.Combine(AppContext.BaseDirectory, "ffmpeg");
         yield return AppPaths.SharedFfmpeg;
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+#if MAC
+        yield return "/opt/homebrew/bin";   // apps started from Finder don't get the shell's PATH
+        yield return "/usr/local/bin";
+#endif
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             yield return dir.Trim().Trim('"');
     }
 
     static string Find(string exe)
     {
+        if (OperatingSystem.IsWindows()) exe += ".exe";
         foreach (var dir in SearchDirs())
         {
             try { var p = Path.Combine(dir, exe); if (File.Exists(p)) return p; } catch { }
@@ -39,6 +47,24 @@ public static class Ff
     {
         _ffmpeg = _ffprobe = null;
         _nvenc = _nvencHevc = _nvencAv1 = null;
+#if MAC
+        _vt = _vtHevc = null; _encoders = null;
+#endif
+    }
+
+    /// <summary>A path as one command-line argument (quotes and trailing backslashes are legal in Mac file names).</summary>
+    public static string Q(string path)
+    {
+        if (path.IndexOf('"') < 0 && !path.EndsWith('\\')) return "\"" + path + "\"";
+        var sb = new StringBuilder("\"");
+        int slashes = 0;
+        foreach (char c in path)
+        {
+            if (c == '\\') { slashes++; continue; }
+            sb.Append('\\', c == '"' ? slashes * 2 + 1 : slashes).Append(c);
+            slashes = 0;
+        }
+        return sb.Append('\\', slashes * 2).Append('"').ToString();
     }
 
     /// <summary>
@@ -62,6 +88,39 @@ public static class Ff
     public static bool Nvenc => _nvenc ??= Probe("h264_nvenc");
     public static bool NvencHevc => _nvencHevc ??= Probe("hevc_nvenc");
     public static bool NvencAv1 => _nvencAv1 ??= Probe("av1_nvenc");
+#if MAC
+    static bool? _vt, _vtHevc;
+    /// <summary>Apple's media engine with constant quality (Apple Silicon). Intel Macs only offer a fixed bitrate there, so the processor encodes instead.</summary>
+    public static bool VideoToolbox { get => _vt ??= Probe("h264_videotoolbox -q:v 60"); set => _vt = value; }   // set: tests
+    public static bool VideoToolboxHevc { get => _vtHevc ??= Probe("hevc_videotoolbox -q:v 60"); set => _vtHevc = value; }
+    /// <summary>Is hardware video encoding available?</summary>
+    public static bool Gpu => VideoToolbox;
+
+    /// <summary>In the app package: Contents/MacOS/Alchemy → Contents/Helpers.</summary>
+    public static string BundleDir => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Helpers"));
+
+    static HashSet<string> _encoders;
+    /// <summary>Names of the encoders in this ffmpeg (tests may set it).</summary>
+    public static HashSet<string> Encoders
+    {
+        get
+        {
+            if (_encoders != null) return _encoders;
+            if (!Available) return [];
+            var (code, output, _) = RunExe(FFmpeg, "-hide_banner -encoders", 20000);
+            var set = new HashSet<string>(code != 0 ? [] : output.Split('\n').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(p => p.Length > 1).Select(p => p[1]));
+            return set.Count == 0 ? set : _encoders = set;
+        }
+        set => _encoders = value;
+    }
+
+    /// <summary>Can this ffmpeg write the target? (The Mac build has no JPEG XL encoder, for example.) Unknown counts as yes.</summary>
+    public static bool CanWrite(Target t) => t.Id switch { "jxl" => Has("libjxl"), "avif" => Has("libaom-av1"), _ => true };
+    static bool Has(string encoder) => Encoders is not { Count: > 0 } e || e.Contains(encoder);
+#else
+    /// <summary>Is hardware video encoding available?</summary>
+    public static bool Gpu => Nvenc;
+#endif
 
     /// <summary>Does the encoder actually work on this computer (is there a GPU)?</summary>
     static bool Probe(string enc)
@@ -75,13 +134,21 @@ public static class Ff
     }
 
     /// <summary>Probes the GPU in the background ahead of time (so the first conversion does not wait).</summary>
-    public static void Warm() => Task.Run(() => { _ = Nvenc; _ = NvencHevc; _ = NvencAv1; });
+    public static void Warm() => Task.Run(() =>
+    {
+#if MAC
+        _ = Encoders; _ = VideoToolbox; _ = VideoToolboxHevc;
+        Log($"start: Alchemy {MacUpdate.Version}, ffmpeg {FFmpeg ?? "missing"}, VideoToolbox H.264 {VideoToolbox} / H.265 {VideoToolboxHevc}");
+#else
+        _ = Nvenc; _ = NvencHevc; _ = NvencAv1;
+#endif
+    });
 
     // ---------- ffprobe ----------
     public static MediaInfo Info(string path)
     {
         var (code, output, _) = RunExe(FFprobe,
-            $"-v error -show_entries format=duration,bit_rate:stream=index,codec_type,codec_name,sample_rate,width,height,r_frame_rate,nb_frames,duration:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate -of json \"{path}\"", 20000);
+            $"-v error -show_entries format=duration,bit_rate:stream=index,codec_type,codec_name,sample_rate,width,height,r_frame_rate,nb_frames,duration:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate -of json {Q(path)}", 20000);
         if (code != 0 || string.IsNullOrWhiteSpace(output)) return null;
         var mi = new MediaInfo();
         using var doc = JsonDocument.Parse(output);

@@ -1,0 +1,41 @@
+# Mac words on top of ..\Localization\Strings.en.txt: the same keys replace the Windows text, "mac." keys exist only here.
+
+main.addFiles.tip=Add files (⌘O)
+main.addFolder.tip=Add a folder, every file inside (⇧⌘O)
+main.selectAll.tip=Select all (⌘A)
+main.settings.tip=Settings (⌘,)
+empty.kind.pdf.list=pages → images · text · merge · split
+row.showResult=Show result in Finder
+menu.showOriginal=Show original in Finder
+quick.showInFolder=Show in Finder
+engine.nvidia=Apple hardware encoding on
+settings.gpu=Use the Mac's media engine
+settings.gpu.tipOn=Video encoding with VideoToolbox: much faster and cooler than the processor.
+settings.gpu.tipOff=This Mac has no suitable media engine (Apple Silicon is needed); the processor is used.
+settings.contextMenu=“{0}” in Finder's right-click menu
+settings.contextMenu.tip=Right-click files or folders in Finder → Quick Actions.
+settings.notifications.tip=Show a small notice in the corner when a conversion finishes while you are working in another app.
+settings.ffPath=found on this Mac
+help.image.text=PNG, JPG, WEBP, AVIF, BMP, TIFF, GIF, ICO · reads HEIC, JPEG XL, SVG, PSD, TGA, DDS · resize, rotate, black and white · PDF, GIF or slideshow video from images
+help.pdf.text=pages to PNG/JPG · extract the text · merge · split into pages
+help.keys.text=⌘O add files · ⇧⌘O add a folder · ⌘V paste (images too) · ⌘A select all · ⌫ remove · Return convert · Esc clear selection · ⌘, settings
+ffmpeg.missing=The ffmpeg inside Alchemy was not found, so video and audio cannot be converted. Download Alchemy again.
+ff.err.permission=Could not write the file. Allow Alchemy in System Settings → Privacy & Security → Files and Folders, or choose another folder below.
+
+mac.quit.stop=Stop and quit
+mac.menu.file=File
+mac.empty.data=Data
+mac.finder=Finder
+mac.finder.more=You can also drop files on Alchemy's Dock icon or use Open With.
+mac.finder.failed=The menu entry could not be changed.
+mac.help.data=Data
+mac.help.data.text=CSV ↔ JSON · subtitles SRT, VTT, ASS
+mac.help.finder=Finder
+mac.help.finder.text=Right-click files → Quick Actions → “Convert with Alchemy”, or drop them on the Dock icon: a small window shows the formats that fit, one click converts.
+mac.update.downloading=Downloading the new version…
+mac.update.running=A conversion is running. Update when it has finished.
+mac.update.failed=The update could not be installed. Try again later.
+mac.update.allow=The new version is ready. macOS asks once for each new version: when it shows its warning, choose Done, not Move to Trash. Then click Open Anyway in System Settings → Privacy & Security.
+mac.update.byHand=Alchemy may not replace itself here. The download page is open: put the new version into Applications.
+mac.feedback.subject=Alchemy {0} for Mac: feedback
+mac.feedback.body=Hello,\n\n\n\n---\nAlchemy {0} · macOS {1} · {2}

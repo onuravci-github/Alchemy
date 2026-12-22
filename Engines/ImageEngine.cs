@@ -1,16 +1,16 @@
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SkiaSharp;
 
 namespace Alchemy;
 
-/// <summary>Image reading / editing / writing. Skia fast path; WIC for TIFF; ffmpeg for AVIF/HEIC/JXL/PSD….</summary>
-public static class ImageEngine
+/// <summary>
+/// Image reading / editing / writing. Skia fast path; the system's own decoder for TIFF/HEIC (Windows: ImageEngine.Windows.cs, Mac: Mac\MacImage.cs);
+/// ffmpeg for AVIF/JXL/PSD….
+/// </summary>
+public static partial class ImageEngine
 {
-    static string Q(string p) => "\"" + p + "\"";
+    static string Q(string p) => Ff.Q(p);
 
-    /// <summary>Extensions readable without ffmpeg (Skia, SVG, Windows WIC).</summary>
+    /// <summary>Extensions readable without ffmpeg (Skia, SVG, the system's decoder).</summary>
     public static bool NativeExt(string ext) => ext is "png" or "jpg" or "jpeg" or "jfif" or "jpe" or "webp" or "gif" or "bmp" or "dib"
         or "ico" or "cur" or "apng" or "svg" or "tif" or "tiff";
 
@@ -26,7 +26,7 @@ public static class ImageEngine
         }
         if (ext is "tif" or "tiff" or "heic" or "heif" or "avif" or "jxl" or "jxr" or "wdp")
         {
-            var b = LoadWic(path);
+            var b = LoadSystem(path);
             if (b != null) return b;
         }
         return LoadFfmpeg(path, ct) ?? throw new UserError(Loc.T("err.imageRead"));
@@ -87,29 +87,6 @@ public static class ImageEngine
         return bmp;
     }
 
-    static SKBitmap LoadWic(string path)
-    {
-        try
-        {
-            using var fs = File.OpenRead(path);
-            var dec = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
-            BitmapSource f = dec.Frames[0];
-            // EXIF orientation
-            if (f.Metadata is BitmapMetadata md)
-                try
-                {
-                    if (md.GetQuery("System.Photo.Orientation") is ushort or)
-                    {
-                        var rot = or switch { 3 => 180, 6 => 90, 8 => 270, _ => 0 };
-                        if (rot != 0) f = new TransformedBitmap(f, new RotateTransform(rot));
-                    }
-                }
-                catch { }
-            return FromWpf(f);
-        }
-        catch { return null; }
-    }
-
     static SKBitmap LoadFfmpeg(string path, CancellationToken ct)
     {
         var tmp = Temp.File("png");
@@ -120,24 +97,6 @@ public static class ImageEngine
         }
         catch (UserError) { return null; }
         finally { Temp.Delete(tmp); }
-    }
-
-    public static SKBitmap FromWpf(BitmapSource src)
-    {
-        if (src.Format != PixelFormats.Pbgra32) src = new FormatConvertedBitmap(src, PixelFormats.Pbgra32, null, 0);
-        int w = src.PixelWidth, h = src.PixelHeight;
-        var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul));
-        src.CopyPixels(new Int32Rect(0, 0, w, h), bmp.GetPixels(), bmp.RowBytes * h, bmp.RowBytes);
-        return bmp;
-    }
-
-    public static BitmapSource ToWpf(SKBitmap bmp)
-    {
-        using var conv = bmp.ColorType == SKColorType.Bgra8888 && bmp.AlphaType == SKAlphaType.Premul ? null : bmp.Copy(SKColorType.Bgra8888);
-        var b = conv ?? bmp;
-        var src = BitmapSource.Create(b.Width, b.Height, 96, 96, PixelFormats.Pbgra32, null, b.GetPixels(), b.RowBytes * b.Height, b.RowBytes);
-        src.Freeze();
-        return src;
     }
 
     // ---------------- editing ----------------
@@ -160,7 +119,7 @@ public static class ImageEngine
         var (w, h) = TargetSize(bmp.Width, bmp.Height, o.ImageSize);
         if (w != bmp.Width || h != bmp.Height)
         {
-            var r = bmp.Resize(new SKImageInfo(w, h, bmp.ColorType, bmp.AlphaType), SKFilterQuality.High);
+            var r = Resized(bmp, new SKImageInfo(w, h, bmp.ColorType, bmp.AlphaType));
             if (r != null) { bmp.Dispose(); bmp = r; }
         }
         if (o.Grayscale)
@@ -236,12 +195,12 @@ public static class ImageEngine
             case "webp":
                 Write(bmp, SKEncodedImageFormat.Webp, new[] { 70, 80, 90, 100 }[o.Quality], outPath); break;
             case "bmp":
-                using (var flat = Flatten(bmp, SKColors.White)) WriteWpf(new BmpBitmapEncoder(), flat, outPath);
+                using (var flat = Flatten(bmp, SKColors.White)) WriteBmp(flat, outPath);
                 break;
             case "tiff":
-                WriteWpf(new TiffBitmapEncoder { Compression = TiffCompressOption.Zip }, bmp, outPath); break;
+                WriteTiff(bmp, outPath); break;
             case "gif-still" or "gif":
-                WriteWpf(new GifBitmapEncoder(), bmp, outPath); break;
+                WriteGif(bmp, outPath, ct); break;
             case "ico":
                 WriteIco(bmp, outPath); break;
             case "avif" or "jxl":
@@ -252,7 +211,9 @@ public static class ImageEngine
                         Write(bmp, SKEncodedImageFormat.Png, 100, tmp);
                         bool alpha = HasAlpha(bmp);
                         string args = t.Id == "avif"
-                            ? $"-i {Q(tmp)} -c:v libaom-av1 -still-picture 1 -cpu-used 6 -row-mt 1 -crf {new[] { 40, 32, 26, 18 }[o.Quality]} -pix_fmt {(alpha ? "yuva420p" : "yuv420p")} -vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2\" {Q(outPath)}"
+                            // transparency is a second picture in an AVIF file (the encoder itself drops it)
+                            ? $"-i {Q(tmp)} -filter_complex \"[0:v]pad=ceil(iw/2)*2:ceil(ih/2)*2:color=black@0{(alpha ? ",format=rgba,split[c0][a0];[c0]format=yuv420p[c];[a0]alphaextract,format=gray,setparams=colorspace=smpte170m:range=pc[a]\" -map \"[c]\" -map \"[a]\"" : ",format=yuv420p[c]\" -map \"[c]\"")}" +
+                              $" -c:v libaom-av1 -still-picture 1 -cpu-used 6 -row-mt 1 -crf {new[] { 40, 32, 26, 18 }[o.Quality]} {Q(outPath)}"
                             : $"-i {Q(tmp)} -c:v libjxl -distance {new[] { "3", "2", "1", "0.3" }[o.Quality]} -effort 7 {Q(outPath)}";
                         Ff.Run(args, 0, null, ct);
                     }
@@ -277,13 +238,6 @@ public static class ImageEngine
         if (!ok) { try { File.Delete(path); } catch { } throw new UserError(Loc.T("err.imageEncode")); }
     }
 
-    static void WriteWpf(BitmapEncoder enc, SKBitmap bmp, string path)
-    {
-        enc.Frames.Add(BitmapFrame.Create(ToWpf(bmp)));
-        using var fs = File.Create(path);
-        enc.Save(fs);
-    }
-
     /// <summary>Multi-size Windows icon (PNG entries; readable by every Windows since Vista).</summary>
     public static void WriteIco(SKBitmap bmp, string path)
     {
@@ -298,8 +252,7 @@ public static class ImageEngine
                 c.Clear(SKColors.Transparent);
                 float k = (float)s / side;
                 var dst = SKRect.Create((s - bmp.Width * k) / 2, (s - bmp.Height * k) / 2, bmp.Width * k, bmp.Height * k);
-                using var p = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true };
-                c.DrawBitmap(bmp, dst, p);
+                DrawScaled(c, bmp, dst);
             }
             using var img = SKImage.FromBitmap(sq);
             using var data = img.Encode(SKEncodedImageFormat.Png, 100);

@@ -1,0 +1,5 @@
+NSDesktopFolderUsageDescription = "Alchemy seçtiğin dosyaları okur, dönüştürülenleri yanlarına kaydeder.";
+NSDocumentsFolderUsageDescription = "Alchemy seçtiğin dosyaları okur, dönüştürülenleri yanlarına kaydeder.";
+NSDownloadsFolderUsageDescription = "Alchemy seçtiğin dosyaları okur, dönüştürülenleri yanlarına kaydeder.";
+NSRemovableVolumesUsageDescription = "Alchemy seçtiğin dosyaları okur, dönüştürülenleri yanlarına kaydeder.";
+NSNetworkVolumesUsageDescription = "Alchemy seçtiğin dosyaları okur, dönüştürülenleri yanlarına kaydeder.";

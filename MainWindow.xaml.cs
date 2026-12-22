@@ -186,17 +186,8 @@ public partial class MainWindow : Window
             {
                 var img = Clipboard.GetImage();
                 if (img == null) return;
-                var dir = Path.Combine(AppPaths.TempRoot, "clipboard");
-                Directory.CreateDirectory(dir);
-                var p = Path.Combine(dir, Loc.F("name.clipboard", DateTime.Now) + ".png");
-                using (var sk = ImageEngine.FromWpf(img))
-                {
-                    // clipboard images often report transparency wrongly: treat as opaque
-                    using var flat = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(sk.Width, sk.Height, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Opaque));
-                    using (var c = new SkiaSharp.SKCanvas(flat)) { c.Clear(SkiaSharp.SKColors.White); c.DrawBitmap(sk, 0, 0); }
-                    ImageEngine.Write(flat, SkiaSharp.SKEncodedImageFormat.Png, 100, p);
-                }
-                AddPaths([p]);
+                using var sk = ImageEngine.FromWpf(img);
+                AddPaths([Batch.SaveClipboard(sk)]);
                 if (S.OutputMode == 0) ShowToast(Loc.T("toast.clipboardAdded"));
             }
         }
@@ -208,45 +199,12 @@ public partial class MainWindow : Window
     {
         var input = paths.Select(p => { try { return Path.GetFullPath(p); } catch { return p; } }).ToList();
         var known = new HashSet<string>(Items.Select(i => i.Path), StringComparer.OrdinalIgnoreCase);
-        int skipped = 0;
-        var found = await Task.Run(() =>
-        {
-            var res = new List<(string path, long size, Kind kind)>();
-            void Consider(string f)
-            {
-                // skip half-written outputs; ".simya-yaziliyor." is the marker the old Simya build used
-                if (f.Contains(Runner.WritingMark) || f.Contains(".simya-yaziliyor.")) return;
-                var k = Formats.KindOf(f);
-                if (k == Kind.Unknown) { skipped++; return; }
-                if (k is Kind.Word or Kind.Slides && !OfficeEngine.Any) { skipped++; return; }
-                if (known.Contains(f)) return;
-                long size = 0;
-                try { size = new FileInfo(f).Length; } catch { }
-                res.Add((f, size, k));
-                known.Add(f);
-            }
-            foreach (var p in input)
-            {
-                try
-                {
-                    if (Directory.Exists(p))
-                    {
-                        var opt = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
-                        foreach (var f in Directory.EnumerateFiles(p, "*", opt).OrderBy(x => x, StringComparer.OrdinalIgnoreCase)) Consider(f);
-                    }
-                    else if (File.Exists(p)) Consider(p);
-                }
-                catch { }
-            }
-            return res;
-        });
+        var (found, skipped) = await Task.Run(() => Batch.Scan(input, known));
 
         var added = new List<Item>();
-        foreach (var (path, size, kind0) in found)
+        foreach (var (path, size, kind) in found)
         {
-            var it = new Item { Path = path, Size = size, Kind = kind0, Opt = S.Last.Clone() };
-            it.Opt.TrimStart = 0; it.Opt.TrimEnd = 0;   // trimming is per file, not remembered
-            it.Target = DefaultTarget(it);
+            var it = Batch.NewItem(path, size, kind, S);
             Items.Add(it);
             added.Add(it);
         }
@@ -262,23 +220,6 @@ public partial class MainWindow : Window
         else if (added.Count > 20) ShowToast(Loc.F("toast.added", added.Count));
     }
 
-    Target DefaultTarget(Item it)
-    {
-        var list = Formats.TargetsFor(it.Kind, it.Ext, OfficeEngine.Any);
-        if (S.LastTarget.TryGetValue(GroupKey(it), out var id) && list.FirstOrDefault(t => t.Id == id) is Target last) return last;
-        // first suggestion: video → MP4 (shrinks if already MP4), others: the first target that does not convert to the same format
-        if (it.Kind == Kind.Video) return Formats.Mp4;
-        return list.FirstOrDefault(t => t.Ext != it.Ext && !t.Folder) ?? list.FirstOrDefault();
-    }
-
-    /// <summary>Files sharing the same target list get the same key.</summary>
-    public static string GroupKey(Item it) => it.Kind switch
-    {
-        Kind.Text => it.Ext == "json" ? "Text-json" : "Text",
-        Kind.Sheet => it.Ext == "csv" ? "Sheet-csv" : "Sheet",
-        _ => it.Kind.ToString()
-    };
-
     /// <summary>Duration/resolution info and thumbnails (in the background).</summary>
     void LoadInfo(List<Item> items)
     {
@@ -291,32 +232,7 @@ public partial class MainWindow : Window
             });
         Task.Run(() =>
         {
-            Parallel.ForEach(items.Where(i => i.Kind is Kind.Video or Kind.Audio or Kind.Anim or Kind.Image),
-                new ParallelOptions { MaxDegreeOfParallelism = 4 }, it =>
-                {
-                    try
-                    {
-                        if (it.Kind == Kind.Image)
-                        {
-                            using var codec = SkiaSharp.SKCodec.Create(it.Path);
-                            if (codec != null)
-                            {
-                                bool swap = codec.EncodedOrigin is SkiaSharp.SKEncodedOrigin.LeftTop or SkiaSharp.SKEncodedOrigin.RightTop
-                                            or SkiaSharp.SKEncodedOrigin.RightBottom or SkiaSharp.SKEncodedOrigin.LeftBottom;
-                                it.Info = new MediaInfo { HasVideo = true, Width = swap ? codec.Info.Height : codec.Info.Width, Height = swap ? codec.Info.Width : codec.Info.Height };
-                            }
-                            return;
-                        }
-                        var info = Ff.Info(it.Path);
-                        if (info == null) return;
-                        // treat a single-frame GIF like an image
-                        if (it.Kind == Kind.Anim && info.Frames == 1) Dispatcher.Invoke(() => { it.Kind = Kind.Image; it.Target = DefaultTarget(it); });
-                        // a video mistaken for an audio file (e.g. .mp4 with audio only) or vice versa
-                        if (it.Kind == Kind.Video && !info.HasVideo && info.HasAudio) Dispatcher.Invoke(() => { it.Kind = Kind.Audio; it.Target = DefaultTarget(it); });
-                        it.Info = info;
-                    }
-                    catch (Exception e) { Ff.Log("info: " + it.Path + " " + e.Message); }
-                });
+            Batch.LoadInfo(items, S, a => Dispatcher.Invoke(a));
             Dispatcher.BeginInvoke(() => { Refresh(); BuildPanel(); });
         });
     }
@@ -495,9 +411,7 @@ public partial class MainWindow : Window
         return Items.Where(i => i.State is State.Waiting or State.Error or State.Cancelled).ToList();
     }
 
-    bool MergeActive(List<Item> run) =>
-        run.Count >= 2 && run.All(i => i.Target != null && i.Target.Id == run[0].Target?.Id && GroupKey(i) == GroupKey(run[0]))
-        && Formats.CanMerge(run[0].Kind, run[0].Target) && (S.Merge || Formats.MergeOnly(run[0].Target));
+    bool MergeActive(List<Item> run) => Batch.MergeActive(run, S.Merge);
 
     void UpdateGo()
     {
@@ -533,8 +447,8 @@ public partial class MainWindow : Window
 
         try
         {
-            if (merge) await RunMerge(run, ct);
-            else await RunAll(run, ct);
+            if (merge) await Batch.RunMerge(_runner, run, ct);
+            else await Batch.RunAll(_runner, run, ct);
         }
         finally
         {
@@ -545,70 +459,17 @@ public partial class MainWindow : Window
         }
     }
 
-    async Task RunAll(List<Item> run, CancellationToken ct)
-    {
-        var (heavy, light) = _runner.Slots();
-        var semH = new SemaphoreSlim(heavy);
-        var semL = new SemaphoreSlim(light);
-        var mem = new MemoryGate(Runner.LightBudgetMb(Runner.FreeRamMb()));
-        Ff.Log($"batch: {run.Count} files, concurrently {heavy} video / {light} other, memory budget {Runner.LightBudgetMb(Runner.FreeRamMb())} MB");
-        var tasks = run.Select(async it =>
-        {
-            bool isHeavy = Runner.IsHeavy(it);
-            var sem = isHeavy ? semH : semL;
-            try { await sem.WaitAsync(ct); }
-            catch (OperationCanceledException) { it.State = State.Cancelled; return; }
-            IDisposable lease = null;
-            try
-            {
-                if (!isHeavy) lease = await mem.EnterAsync(Runner.EstimateMb(it), ct);
-                it.State = State.Running; it.Started = DateTime.Now;
-                await Task.Run(() => _runner.Run(it, ct));
-                it.Progress = 1; it.Message = null; it.State = State.Done;
-            }
-            catch (OperationCanceledException) { it.State = State.Cancelled; }
-            catch (UserError e) { it.Message = e.Message; it.State = State.Error; }
-            catch (Exception e) when (ct.IsCancellationRequested) { _ = e; it.State = State.Cancelled; }
-            catch (Exception e) { Ff.Log("ERROR " + it.Path + ": " + e); it.Message = Short(e.Message); it.State = State.Error; }
-            finally { lease?.Dispose(); sem.Release(); }
-        }).ToList();
-        await Task.WhenAll(tasks);
-    }
-
-    async Task RunMerge(List<Item> run, CancellationToken ct)
-    {
-        foreach (var it in run) { it.State = State.Running; it.Message = Loc.T("state.merging"); }
-        try
-        {
-            var outPath = await Task.Run(() => _runner.Merge(run, ct, v => { foreach (var it in run) it.Progress = v; }));
-            var size = new FileInfo(outPath).Length;
-            foreach (var it in run) { it.Outputs.Add(outPath); it.Message = null; it.Progress = 1; it.State = State.Done; }
-            run[0].OutSize = size;
-            for (int i = 1; i < run.Count; i++) { run[i].Message = Loc.T("state.merged"); }
-        }
-        catch (Exception e)
-        {
-            bool c = ct.IsCancellationRequested || e is OperationCanceledException;
-            if (!c) Ff.Log("merge: " + e);
-            foreach (var it in run) { it.Message = c ? null : e is UserError ? e.Message : Short(e.Message); it.State = c ? State.Cancelled : State.Error; }
-        }
-    }
-
-    static string Short(string s) => s.Length > 120 ? s[..120] + "…" : s;
-
     void UpdateProgress()
     {
         var b = _batch;
         if (b.Count == 0) return;
-        double p = b.Average(i => i.State is State.Done or State.Error or State.Cancelled ? 1 : i.Progress);
-        int done = b.Count(i => i.State is State.Done or State.Error or State.Cancelled);
+        var (p, done) = Batch.Progress(b);
         StatusBarFill.Width = ActualWidth * (_running ? p : 0);
         Taskbar.ProgressValue = p;
         if (_running)
         {
             var el = _clock.Elapsed.TotalSeconds;
-            string eta = p > 0.03 && el > 3 ? "  ·  " + Loc.F("status.eta", Fmt.Time(el / p - el)) : "";
-            TxtStatus.Text = Loc.F("status.progress", done, b.Count, Fmt.Pct(p), Fmt.Time(el)) + eta;
+            TxtStatus.Text = Loc.F("status.progress", done, b.Count, Fmt.Pct(p), Fmt.Time(el)) + Batch.Eta(p, el);
         }
     }
 
@@ -616,13 +477,10 @@ public partial class MainWindow : Window
     {
         Taskbar.ProgressState = TaskbarItemProgressState.None;
         StatusBarFill.Width = 0;
-        int ok = run.Count(i => i.IsDone), bad = run.Count(i => i.State == State.Error);
-        long before = run.Where(i => i.IsDone && i.OutputFolder == null).Sum(i => i.Size);
-        long after = run.Where(i => i.IsDone && i.OutputFolder == null).Sum(i => i.OutSize);
-        var outs = run.Where(i => i.IsDone).SelectMany(i => i.OutputFolder != null ? (IEnumerable<string>)new[] { i.OutputFolder } : i.Outputs).Distinct().ToList();
-        string saved = before > after * 1.05 && after > 0 ? "  ·  " + Loc.F("status.saved", Fmt.Bytes(before - after)) : "";
-        TxtStatus.Text = cancelled ? Loc.F("status.stopped", ok) :
-            (bad > 0 ? Loc.F("status.doneWithErrors", ok, bad) : Loc.F("status.done", ok)) + $"  ·  {Fmt.Time(_clock.Elapsed.TotalSeconds)}" + saved;
+        var sum = Batch.Summarize(run, cancelled, _clock.Elapsed.TotalSeconds);
+        int ok = sum.Ok, bad = sum.Failed;
+        var outs = sum.Outputs;
+        TxtStatus.Text = sum.Status;
         bool ffFailed = bad > 0 && !Ff.Available && !FfmpegSetup.Busy && run.Any(i => i.State == State.Error && Runner.NeedsFfmpeg(i, i.Target));
         if (ffFailed && !cancelled)
         {
@@ -633,7 +491,7 @@ public partial class MainWindow : Window
         {
             if (S.Sound) System.Media.SystemSounds.Asterisk.Play();
             if (S.OpenWhenDone && outs.Count > 0) Runner.OpenFolder(outs[0]);
-            ShowToast((bad > 0 ? Loc.F("toast.doneErrors", ok, bad) : ok == 1 ? Loc.T("toast.doneOne") : Loc.F("toast.doneMany", ok)) + saved, Loc.T("toast.show"),
+            ShowToast(sum.Toast, Loc.T("toast.show"),
                       () => Runner.OpenFolder(outs[0]), bad > 0 ? ToastKind.Warning : ToastKind.Success);
             if (!IsActive) FlashTaskbar();
         }

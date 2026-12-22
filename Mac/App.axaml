@@ -1,0 +1,129 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Alchemy.App" RequestedThemeVariant="Dark" Name="Alchemy">
+  <Application.Resources>
+    <!-- the same palette as the Windows version (App.xaml) -->
+    <SolidColorBrush x:Key="Bg" Color="#0E1016"/>
+    <SolidColorBrush x:Key="Bar" Color="#0B0D12"/>
+    <SolidColorBrush x:Key="Panel" Color="#141720"/>
+    <SolidColorBrush x:Key="Card" Color="#1B1F2B"/>
+    <SolidColorBrush x:Key="CardHi" Color="#232838"/>
+    <SolidColorBrush x:Key="Line" Color="#262B3B"/>
+    <SolidColorBrush x:Key="Edge" Color="#2A3042"/>
+    <SolidColorBrush x:Key="EdgeHi" Color="#3A4260"/>
+    <SolidColorBrush x:Key="Text" Color="#ECEEF5"/>
+    <SolidColorBrush x:Key="Sub" Color="#8B91A8"/>
+    <SolidColorBrush x:Key="Dim" Color="#5D6379"/>
+    <SolidColorBrush x:Key="Red" Color="#FF3D63"/>
+    <SolidColorBrush x:Key="Blue" Color="#3D86FF"/>
+    <SolidColorBrush x:Key="Green" Color="#34D399"/>
+    <SolidColorBrush x:Key="Amber" Color="#FFB547"/>
+    <SolidColorBrush x:Key="White" Color="#FFFFFF"/>
+    <LinearGradientBrush x:Key="Grad" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#FF3D63" Offset="0"/><GradientStop Color="#B44DFF" Offset="0.5"/><GradientStop Color="#3D86FF" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GradH" StartPoint="0%,0%" EndPoint="100%,0%">
+      <GradientStop Color="#FF3D63" Offset="0"/><GradientStop Color="#9B5CFF" Offset="0.55"/><GradientStop Color="#3D86FF" Offset="1"/>
+    </LinearGradientBrush>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes><ColorPaletteResources x:Key="Dark" Accent="#7B5CFF" RegionColor="#0E1016"/></FluentTheme.Palettes>
+    </FluentTheme>
+
+    <Style Selector="Window"><Setter Property="Background" Value="{StaticResource Bg}"/><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{StaticResource Text}"/></Style>
+    <Style Selector="ToolTip"><Setter Property="Background" Value="#252A3A"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="BorderBrush" Value="#353B50"/><Setter Property="MaxWidth" Value="380"/><Setter Property="FontSize" Value="12"/></Style>
+
+    <!-- buttons -->
+    <Style Selector="Button">
+      <Setter Property="Background" Value="#1F2433"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="BorderBrush" Value="#2C3245"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="9"/><Setter Property="Padding" Value="12,6"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#283045"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="BorderBrush" Value="{StaticResource EdgeHi}"/></Style>
+    <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2E3550"/><Setter Property="Foreground" Value="{StaticResource Text}"/></Style>
+    <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.4"/></Style>
+    <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#1F2433"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="BorderBrush" Value="#2C3245"/></Style>
+
+    <Style Selector="Button.icon"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Sub}"/><Setter Property="Width" Value="36"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="0"/><Setter Property="CornerRadius" Value="8"/></Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource Line}"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+    <Style Selector="Button.icon:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+    <Style Selector="Button.card"><Setter Property="Background" Value="{StaticResource Card}"/></Style>
+
+    <Style Selector="Button.big"><Setter Property="Background" Value="{StaticResource GradH}"/><Setter Property="BorderBrush" Value="#30FFFFFF"/><Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="CornerRadius" Value="13"/></Style>
+    <Style Selector="Button.big /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BoxShadow" Value="0 7 18 -5 #809B5CFF"/></Style>
+    <Style Selector="Button.big:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource GradH}"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#60FFFFFF"/><Setter Property="BoxShadow" Value="0 7 24 -2 #C09B5CFF"/></Style>
+    <Style Selector="Button.big:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource GradH}"/><Setter Property="Foreground" Value="White"/><Setter Property="Opacity" Value="0.85"/></Style>
+    <Style Selector="Button.big:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource GradH}"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BoxShadow" Value="0 0 0 0 Transparent"/></Style>
+
+    <Style Selector="Button.primary"><Setter Property="Background" Value="{StaticResource GradH}"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="White"/></Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource GradH}"/><Setter Property="BorderBrush" Value="#60FFFFFF"/><Setter Property="Foreground" Value="White"/></Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource GradH}"/><Setter Property="Foreground" Value="White"/><Setter Property="Opacity" Value="0.85"/></Style>
+    <Style Selector="Button.link"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Sub}"/><Setter Property="Padding" Value="6,6"/></Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="Transparent"/></Style>
+    <Style Selector="Button.badge"><Setter Property="Background" Value="#2A2340"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="#B79CFF"/><Setter Property="Padding" Value="6,1,6,2"/><Setter Property="CornerRadius" Value="5"/><Setter Property="FontSize" Value="11"/></Style>
+    <Style Selector="Button.badge:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#382F57"/><Setter Property="Foreground" Value="#C9B5FF"/></Style>
+
+    <!-- format tile -->
+    <Style Selector="ToggleButton.tile">
+      <Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="MinWidth" Value="74"/><Setter Property="Height" Value="34"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="Padding" Value="10,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="ToggleButton.tile.some"><Setter Property="BorderBrush" Value="{StaticResource Blue}"/></Style>
+    <Style Selector="ToggleButton.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#252A3B"/><Setter Property="Foreground" Value="{StaticResource Text}"/></Style>
+    <Style Selector="ToggleButton.tile:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource GradH}"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+    <Style Selector="ToggleButton.tile:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{StaticResource GradH}"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#60FFFFFF"/></Style>
+
+    <!-- segmented selector (quality) -->
+    <Style Selector="ToggleButton.seg">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Sub}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="7"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Height" Value="26"/><Setter Property="Margin" Value="2"/><Setter Property="Padding" Value="4,0"/>
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="ToggleButton.seg:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Text}"/></Style>
+    <Style Selector="ToggleButton.seg:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2E3550"/><Setter Property="Foreground" Value="White"/></Style>
+    <Style Selector="ToggleButton.seg:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2E3550"/><Setter Property="Foreground" Value="White"/></Style>
+
+    <!-- switch: text on the left, the knob on the right -->
+    <Style Selector="CheckBox.switch">
+      <Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid ColumnDefinitions="*,Auto" Background="Transparent">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+            <Border Name="track" Grid.Column="1" Width="36" Height="20" CornerRadius="10" Background="{StaticResource Edge}" Margin="10,0,0,0">
+              <Ellipse Name="knob" Width="14" Height="14" Fill="{StaticResource Sub}" HorizontalAlignment="Left" Margin="3,0"/>
+            </Border>
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox.switch:checked /template/ Border#track"><Setter Property="Background" Value="{StaticResource GradH}"/></Style>
+    <Style Selector="CheckBox.switch:checked /template/ Ellipse#knob"><Setter Property="Fill" Value="White"/><Setter Property="HorizontalAlignment" Value="Right"/></Style>
+    <Style Selector="CheckBox.switch:disabled"><Setter Property="Opacity" Value="0.45"/></Style>
+
+    <!-- drop-down, text field -->
+    <Style Selector="ComboBox"><Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="FontSize" Value="13"/><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="11,0,0,0"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MaxDropDownHeight" Value="380"/></Style>
+    <Style Selector="ComboBoxItem"><Setter Property="Padding" Value="11,6"/><Setter Property="MinHeight" Value="0"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="TextBox.field"><Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="MinWidth" Value="0"/><Setter Property="Padding" Value="9,0"/><Setter Property="FontSize" Value="13"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <Style Selector="TextBox.field:pointerover /template/ Border#PART_BorderElement"><Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="BorderBrush" Value="{StaticResource EdgeHi}"/></Style>
+    <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement"><Setter Property="Background" Value="{StaticResource Card}"/><Setter Property="BorderBrush" Value="{StaticResource Blue}"/><Setter Property="BorderThickness" Value="1"/></Style>
+    <Style Selector="TextBox.field.bad /template/ Border#PART_BorderElement"><Setter Property="BorderBrush" Value="{StaticResource Red}"/></Style>
+
+    <Style Selector="ContextMenu"><Setter Property="Background" Value="#1F2433"/><Setter Property="BorderBrush" Value="#353B50"/><Setter Property="CornerRadius" Value="9"/><Setter Property="Padding" Value="4"/></Style>
+    <Style Selector="MenuItem"><Setter Property="FontSize" Value="13"/><Setter Property="CornerRadius" Value="6"/></Style>
+    <Style Selector="MenuItem:selected /template/ Border#PART_LayoutRoot"><Setter Property="Background" Value="#2E3550"/></Style>
+
+    <!-- list -->
+    <Style Selector="ListBox"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="6"/></Style>
+    <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,0,4"/><Setter Property="MinHeight" Value="0"/><Setter Property="CornerRadius" Value="10"/><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#1A1E29"/></Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#1E2540"/><Setter Property="BorderBrush" Value="#34407A"/></Style>
+    <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#222B4B"/><Setter Property="BorderBrush" Value="#34407A"/></Style>
+    <!-- show / remove appear on hover, on selected rows and on finished ones -->
+    <Style Selector="StackPanel.rowbtns"><Setter Property="Opacity" Value="0"/></Style>
+    <Style Selector="StackPanel.rowbtns.done"><Setter Property="Opacity" Value="1"/></Style>
+    <Style Selector="ListBoxItem:pointerover StackPanel.rowbtns"><Setter Property="Opacity" Value="1"/></Style>
+    <Style Selector="ListBoxItem:selected StackPanel.rowbtns"><Setter Property="Opacity" Value="1"/></Style>
+  </Application.Styles>
+</Application>

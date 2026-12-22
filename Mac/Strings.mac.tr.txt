@@ -1,0 +1,41 @@
+# Mac'e özgü sözler (..\Localization\Strings.tr.txt üstüne): aynı anahtarlar Windows metninin yerine geçer, "mac." ile başlayanlar yalnız burada.
+
+main.addFiles.tip=Dosya ekle (⌘O)
+main.addFolder.tip=Klasör ekle, içindeki tüm dosyalar (⇧⌘O)
+main.selectAll.tip=Hepsini seç (⌘A)
+main.settings.tip=Ayarlar (⌘,)
+empty.kind.pdf.list=sayfa → resim · yazı · birleştir · böl
+row.showResult=Sonucu Finder'da göster
+menu.showOriginal=Orijinali Finder'da göster
+quick.showInFolder=Finder'da göster
+engine.nvidia=Apple donanım hızlandırması açık
+settings.gpu=Mac'in medya motoruyla hızlandır
+settings.gpu.tipOn=VideoToolbox ile video kodlama: işlemciden çok daha hızlı ve serin.
+settings.gpu.tipOff=Bu Mac'te uygun medya motoru yok (Apple Silicon gerekir); işlemci kullanılır.
+settings.contextMenu=Finder'ın sağ tık menüsünde “{0}”
+settings.contextMenu.tip=Finder'da dosya ya da klasöre sağ tık → Hızlı İşlemler.
+settings.notifications.tip=Başka bir uygulamadayken dönüştürme bitince köşede küçük bir bildirim göster.
+settings.ffPath=bu Mac'te bulundu
+help.image.text=PNG, JPG, WEBP, AVIF, BMP, TIFF, GIF, ICO · HEIC, JPEG XL, SVG, PSD, TGA, DDS okur · boyutlandır, döndür, siyah-beyaz · resimlerden PDF, GIF, slayt videosu
+help.pdf.text=sayfaları PNG/JPG yap · yazısını çıkar · birleştir · sayfalara böl
+help.keys.text=⌘O dosya ekle · ⇧⌘O klasör ekle · ⌘V yapıştır (resim de olur) · ⌘A hepsini seç · ⌫ kaldır · Return dönüştür · Esc seçimi bırak · ⌘, ayarlar
+ffmpeg.missing=Alchemy'nin içindeki ffmpeg bulunamadı; video ve ses dönüştürülemiyor. Alchemy'yi yeniden indir.
+ff.err.permission=Dosyaya yazılamadı. Sistem Ayarları → Gizlilik ve Güvenlik → Dosyalar ve Klasörler'den Alchemy'ye izin ver ya da aşağıdan başka klasör seç.
+
+mac.quit.stop=Durdur ve çık
+mac.menu.file=Dosya
+mac.empty.data=Veri
+mac.finder=Finder
+mac.finder.more=Dosyaları Dock'taki Alchemy simgesine de bırakabilir ya da “Birlikte Aç”ı kullanabilirsin.
+mac.finder.failed=Menü girdisi değiştirilemedi.
+mac.help.data=Veri
+mac.help.data.text=CSV ↔ JSON · altyazı SRT, VTT, ASS
+mac.help.finder=Finder
+mac.help.finder.text=Dosyalara sağ tık → Hızlı İşlemler → “Alchemy ile dönüştür” ya da Dock simgesine bırak: küçük pencere uygun biçimleri gösterir, tek tıkla dönüştürür.
+mac.update.downloading=Yeni sürüm indiriliyor…
+mac.update.running=Dönüştürme sürüyor. Bitince güncelle.
+mac.update.failed=Güncelleme kurulamadı. Sonra yeniden dene.
+mac.update.allow=Yeni sürüm hazır. macOS her yeni sürümde bir kez sorar: uyarı çıkınca Çöp Sepeti'ne Taşı'yı değil, Bitti'yi seç. Sonra Sistem Ayarları → Gizlilik ve Güvenlik'te Yine de Aç'a bas.
+mac.update.byHand=Alchemy burada kendini değiştiremiyor. İndirme sayfası açıldı: yeni sürümü Uygulamalar klasörüne koy.
+mac.feedback.subject=Alchemy {0} Mac: geri bildirim
+mac.feedback.body=Merhaba,\n\n\n\n---\nAlchemy {0} · macOS {1} · {2}

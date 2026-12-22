@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Reflection;
-using System.Windows.Markup;
 
 namespace Alchemy;
 
@@ -36,8 +35,17 @@ public static class Loc
     public static Dictionary<string, string> Read(string lang)
     {
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
-        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream($"Strings.{lang}.txt");
-        if (s == null) return d;
+        ReadInto(d, $"Strings.{lang}.txt");
+#if MAC
+        ReadInto(d, $"Strings.mac.{lang}.txt");   // Finder, ⌘… instead of the Windows words
+#endif
+        return d;
+    }
+
+    static void ReadInto(Dictionary<string, string> d, string resource)
+    {
+        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource);
+        if (s == null) return;
         using var r = new StreamReader(s, System.Text.Encoding.UTF8);
         string line;
         while ((line = r.ReadLine()) != null)
@@ -47,7 +55,6 @@ public static class Loc
             if (eq <= 0) continue;
             d[line[..eq].Trim()] = line[(eq + 1)..].Replace("\\n", "\n");
         }
-        return d;
     }
 
     public static bool Has(string key) => _cur.ContainsKey(key) || _en.ContainsKey(key);
@@ -64,14 +71,4 @@ public static class Loc
     /// <summary>Upper/lower case using the selected language's rules (Turkish has a dotted capital I).</summary>
     public static string Upper(string s) => s?.ToUpper(Culture);
     public static string Lower(string s) => s?.ToLower(Culture);
-}
-
-/// <summary>XAML: <c>Text="{l:T main.addFiles}"</c></summary>
-[MarkupExtensionReturnType(typeof(string))]
-public sealed class TExtension : MarkupExtension
-{
-    public TExtension() { }
-    public TExtension(string key) { Key = key; }
-    [ConstructorArgument("key")] public string Key { get; set; }
-    public override object ProvideValue(IServiceProvider sp) => Loc.T(Key);
 }

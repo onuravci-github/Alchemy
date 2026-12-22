@@ -136,8 +136,11 @@ public static class Formats
             Kind.Subtitle => [Srt, Vtt, Ass],
             _ => []
         };
-        // converting to the same format makes sense for media/images (shrink, resize, trim) but not for documents (except PDF merge)
-        return l.Where(t => !(t.Ext == ext && (t.Group is Group.Document or Group.Other) && t.Id != "pdf")).ToList();
+#if MAC
+        l.RemoveAll(t => !Ff.CanWrite(t));
+#endif
+        // converting to the same format makes sense for media/images (shrink, resize, trim) but not for documents (except PDF merge and split)
+        return l.Where(t => !(t.Ext == ext && (t.Group is Group.Document or Group.Other) && t.Id is not ("pdf" or "pdf-split"))).ToList();
     }
 
     /// <summary>Can the target merge several inputs into one file?</summary>

@@ -143,18 +143,17 @@ public sealed class EditWindow : Window
             if (_video) Switch(Loc.T("edit.mute"), _e.Mute, v => { _e.Mute = v; ApplyPreviewVolume(); });
             _body.Children.Add(VolumeRow());
             Switch(Loc.T("opt.normalize"), _e.Normalize, v => _e.Normalize = v, Loc.T("opt.normalize.tip"));
-            var fades = new double[] { 0, 0.5, 1, 2, 3, 5 };
-            Combo(Loc.T("edit.fadeIn"), fades.Select(f => (f == 0 ? Loc.T("opt.off") : Loc.F("opt.sec", f), (object)f)).ToArray(), _e.FadeIn, v => _e.FadeIn = (double)v, Loc.T("edit.fade.tip"));
-            Combo(Loc.T("edit.fadeOut"), fades.Select(f => (f == 0 ? Loc.T("opt.off") : Loc.F("opt.sec", f), (object)f)).ToArray(), _e.FadeOut, v => _e.FadeOut = (double)v, Loc.T("edit.fade.tip"));
+            Combo(Loc.T("edit.fadeIn"), Choices.Fades, _e.FadeIn, v => _e.FadeIn = (double)v, Loc.T("edit.fade.tip"));
+            Combo(Loc.T("edit.fadeOut"), Choices.Fades, _e.FadeOut, v => _e.FadeOut = (double)v, Loc.T("edit.fade.tip"));
         }
 
         if (_video)
         {
             Section(Loc.T("edit.gif"));
             Note(Loc.T("edit.gif.note"));
-            Combo(Loc.T("edit.gifColors"), new[] { 0, 256, 128, 64, 32 }.Select(c => (c == 0 ? Loc.T("edit.auto") : Loc.F("edit.colors", c), (object)c)).ToArray(), _e.GifColors, v => _e.GifColors = (int)v, Loc.T("edit.gifColors.tip"));
-            Combo(Loc.T("opt.fps"), new[] { 0, 30, 25, 20, 15, 12, 10, 8, 5 }.Select(c => (c == 0 ? Loc.T("edit.auto") : c + " fps", (object)c)).ToArray(), _e.GifFps, v => _e.GifFps = (int)v);
-            Combo(Loc.T("edit.gifWidth"), new[] { 0, 1280, 960, 800, 640, 480, 400, 320, 240 }.Select(c => (c == 0 ? Loc.T("edit.auto") : c + " px", (object)c)).ToArray(), _e.GifWidth, v => _e.GifWidth = (int)v);
+            Combo(Loc.T("edit.gifColors"), Choices.GifColors, _e.GifColors, v => _e.GifColors = (int)v, Loc.T("edit.gifColors.tip"));
+            Combo(Loc.T("opt.fps"), Choices.GifFps, _e.GifFps, v => _e.GifFps = (int)v);
+            Combo(Loc.T("edit.gifWidth"), Choices.GifWidths, _e.GifWidth, v => _e.GifWidth = (int)v);
             Switch(Loc.T("edit.dither"), _e.GifDither, v => _e.GifDither = v, Loc.T("edit.dither.tip"));
         }
         ShowTimes(-1);
@@ -243,11 +242,7 @@ public sealed class EditWindow : Window
         // −30 … +20 dB, 0 in the middle-ish; 0.5 dB steps
         var bar = new RangeBar(50, 0, _e.VolumeDb + 30, single: true) { VerticalAlignment = VerticalAlignment.Center, Step = 0.5, Center = 30 };
         var lbl = new TextBlock { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Foreground = Br("Text"), FontSize = 12.5 };
-        void Show()
-        {
-            lbl.Text = _e.VolumeDb == 0 ? Loc.T("edit.volume.same")
-                : (_e.VolumeDb > 0 ? "+" : "−") + Math.Abs(_e.VolumeDb).ToString("0.#", Loc.Culture) + " dB  (" + Fmt.Pct(Edit.DbToPct(_e.VolumeDb) / 100) + ")";
-        }
+        void Show() => lbl.Text = Choices.Volume(_e.VolumeDb);
         bar.Changed += (_, _, v) => { _e.VolumeDb = Math.Round(v - 30, 1); Show(); ApplyPreviewVolume(); };
         bar.PreviewMouseLeftButtonDown += (_, e) => { if (e.ClickCount < 2) return; e.Handled = true; _e.VolumeDb = 0; bar.Set(0, 30); Show(); ApplyPreviewVolume(); };
         bar.ToolTip = Loc.T("edit.volume.tip");
@@ -409,7 +404,7 @@ public sealed class EditWindow : Window
             try
             {
                 var tmp = Path.Combine(Path.GetTempPath(), "alchemy-edit-" + Environment.ProcessId + ".jpg");
-                var r = Ff.RunSimple($"-hide_banner -loglevel error -y -ss {Ff.F(Math.Max(0, t))} -i \"{path}\" -frames:v 1 -vf scale=640:-2 -q:v 4 \"{tmp}\"", 15000);
+                var r = Ff.RunSimple($"-hide_banner -loglevel error -y -ss {Ff.F(Math.Max(0, t))} -i {Ff.Q(path)} -frames:v 1 -vf scale=640:-2 -q:v 4 {Ff.Q(tmp)}", 15000);
                 if (r.code != 0 || !File.Exists(tmp)) return;
                 var bytes = File.ReadAllBytes(tmp);
                 try { File.Delete(tmp); } catch { }

@@ -1,0 +1,65 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Alchemy for macOS (Avalonia). The formats, the queue, the engines and the texts are the same files the Windows app compiles. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Alchemy</AssemblyName>
+    <RootNamespace>Alchemy</RootNamespace>
+    <Product>Alchemy</Product>
+    <Company>Creaps</Company>
+    <Authors>Onur AVCI</Authors>
+    <Copyright>© 2026 Onur AVCI</Copyright>
+    <!-- one version number for both systems: taken from the Windows project -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../Alchemy.csproj')), '(?&lt;=&lt;Version&gt;)[^&lt;]+').Value)</Version>
+    <InformationalVersion>$(Version)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <DefineConstants>$(DefineConstants);MAC</DefineConstants>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- macOS objects made on worker threads (ImageIO) are freed right away -->
+    <AutoreleasePoolSupport>true</AutoreleasePoolSupport>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <!-- the SkiaSharp that Avalonia ships; Svg.Skia is the last line built for it -->
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="Svg.Skia" Version="4.9.1" />
+    <PackageReference Include="PDFsharp" Version="6.2.0" />
+    <PackageReference Include="PdfPig" Version="0.1.11" />
+    <!-- PDFsharp asks for an old version with known holes -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <!-- PDF pages to images (Windows has its own engine for that) -->
+    <PackageReference Include="bblanchon.PDFium.macOS" Version="162.0.8230" />
+  </ItemGroup>
+  <!-- development preview on Windows -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) And '$(RuntimeIdentifier)' == ''">
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="162.0.8230" />
+  </ItemGroup>
+
+  <!-- shared with Windows -->
+  <ItemGroup>
+    <Compile Include="..\GlobalUsings.cs;..\Core\AppPaths.cs;..\Core\Batch.cs;..\Core\Choices.cs;..\Core\Formats.cs;..\Core\Model.cs;..\Core\NoticeInfo.cs;..\Core\UpdateCheck.cs" LinkBase="Shared" />
+    <Compile Include="..\Engines\DataEngine.cs;..\Engines\Ff.cs;..\Engines\ImageEngine.cs;..\Engines\MediaEngine.cs;..\Engines\MemoryGate.cs;..\Engines\PdfEngine.cs;..\Engines\Runner.cs" LinkBase="Shared" />
+    <Compile Include="..\Localization\Loc.cs;..\UI\Look.cs" LinkBase="Shared" />
+    <AvaloniaResource Include="..\Assets\Alchemy-512.png" Link="Assets\Alchemy-512.png" />
+    <EmbeddedResource Include="..\Localization\Strings.en.txt" LogicalName="Strings.en.txt" WithCulture="false" />
+    <EmbeddedResource Include="..\Localization\Strings.tr.txt" LogicalName="Strings.tr.txt" WithCulture="false" />
+    <EmbeddedResource Include="Strings.mac.en.txt" LogicalName="Strings.mac.en.txt" WithCulture="false" />
+    <EmbeddedResource Include="Strings.mac.tr.txt" LogicalName="Strings.mac.tr.txt" WithCulture="false" />
+  </ItemGroup>
+
+  <!-- self-tests: only with -p:SelfTest=true, never in a release -->
+  <PropertyGroup Condition="'$(SelfTest)' == 'true'"><DefineConstants>$(DefineConstants);LOCAL_TESTS</DefineConstants></PropertyGroup>
+  <ItemGroup Condition="'$(SelfTest)' == 'true'"><PackageReference Include="Avalonia.Headless" Version="12.2.2" /></ItemGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+</Project>

@@ -2,7 +2,12 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+#if MAC
+using Brush = Avalonia.Media.IBrush;
+using ImageSource = Avalonia.Media.IImage;
+#else
 using System.Windows.Media;
+#endif
 
 namespace Alchemy;
 

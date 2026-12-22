@@ -6,8 +6,10 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace Alchemy;
 
-/// <summary>PDF: pages to images (Windows' built-in PDF engine), merging, splitting, text extraction, images to PDF.</summary>
-public static class PdfEngine
+/// <summary>
+/// PDF: pages to images (Windows' built-in PDF engine: PdfEngine.Windows.cs; on a Mac PDFium: Mac\MacPdf.cs), merging, splitting, text extraction, images to PDF.
+/// </summary>
+public static partial class PdfEngine
 {
     // ---------------- page → image ----------------
     /// <summary>Writes each page to the folder as PNG/JPG. Returns: the files written.</summary>
@@ -25,39 +27,6 @@ public static class PdfEngine
             progress?.Invoke((i + 1.0) / n);
         });
         return list;
-    }
-
-    /// <summary>Renders page by page with Windows.Data.Pdf; hands an SKBitmap per page to the callback (the callback takes ownership).</summary>
-    public static void RenderPages(string pdf, int dpi, Action<int, int, SKBitmap> page)
-    {
-        var file = Windows.Storage.StorageFile.GetFileFromPathAsync(Path.GetFullPath(pdf)).AsTask().GetAwaiter().GetResult();
-        Windows.Data.Pdf.PdfDocument doc;
-        try { doc = Windows.Data.Pdf.PdfDocument.LoadFromFileAsync(file).AsTask().GetAwaiter().GetResult(); }
-        catch (Exception e) when (e.HResult == unchecked((int)0x8007052B) || e.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
-        { throw new UserError(Loc.T("err.pdfEncrypted")); }
-        catch { throw new UserError(Loc.T("err.pdfOpen")); }
-        int n = (int)doc.PageCount;
-        for (uint i = 0; i < n; i++)
-        {
-            using var p = doc.GetPage(i);
-            double scale = Math.Max(0.25, dpi / 96.0);
-            uint w = (uint)Math.Max(1, Math.Round(p.Size.Width * scale));
-            uint h = (uint)Math.Max(1, Math.Round(p.Size.Height * scale));
-            // limit for very large pages (posters)
-            if (w * (ulong)h > 120_000_000) { double k = Math.Sqrt(120_000_000.0 / (w * (ulong)h)); w = (uint)(w * k); h = (uint)(h * k); }
-            using var ms = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            var opt = new Windows.Data.Pdf.PdfPageRenderOptions
-            {
-                DestinationWidth = w, DestinationHeight = h,
-                BackgroundColor = Windows.UI.Color.FromArgb(255, 255, 255, 255),
-            };
-            p.RenderToStreamAsync(ms, opt).AsTask().GetAwaiter().GetResult();
-            using var s = ms.AsStreamForRead();
-            var bytes = new MemoryStream();
-            s.CopyTo(bytes);
-            var bmp = SKBitmap.Decode(bytes.ToArray()) ?? throw new UserError(Loc.T("err.pageRender"));
-            page((int)i, n, bmp);
-        }
     }
 
     // ---------------- merge / split ----------------
@@ -115,8 +84,8 @@ public static class PdfEngine
             string text;
             try { text = ContentOrderTextExtractor.GetText(page); } catch { text = page.Text; }
             if (!string.IsNullOrWhiteSpace(text)) any = true;
-            if (i > 0) w.Write("\r\n\r\n");
-            w.Write(text.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            if (i > 0) w.Write(Environment.NewLine + Environment.NewLine);
+            w.Write(text.Replace("\r\n", "\n").Replace("\n", Environment.NewLine));
             progress?.Invoke(++i / (double)n);
         }
         if (!any) throw new UserError(Loc.T("err.pdfNoText"));

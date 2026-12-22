@@ -6,5 +6,9 @@
 *.cmd text eol=crlf
 *.txt text eol=crlf
 *.md text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.plist text eol=lf
+*.axaml text eol=crlf
 *.png binary
 *.ico binary

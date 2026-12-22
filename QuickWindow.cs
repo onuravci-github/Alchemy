@@ -208,26 +208,11 @@ public sealed partial class QuickWindow : Window
     // ---------------- selection screen ----------------
     TextBlock _detail;
     bool _showAll;
-    static readonly HashSet<string> Popular = ["mp4", "mp4-hevc", "gif", "mp3", "m4a", "wav", "flac", "thumb", "audio-video", "png", "jpg", "webp", "pdf", "ico"];
 
     string Summary()
     {
         if (_items.Count == 1) return _items[0].Details;
-        var kinds = _items.GroupBy(i => Loc.Lower(Formats.KindName(i.Kind))).Select(g => $"{g.Count()} {g.Key}");
-        return string.Join(", ", kinds) + "  ·  " + Fmt.Bytes(_items.Sum(i => i.Size));
-    }
-
-    /// <summary>Targets common to all files.</summary>
-    List<Target> Common()
-    {
-        List<Target> res = null;
-        foreach (var g in _items.GroupBy(MainWindow.GroupKey))
-        {
-            var f = g.First();
-            var l = Formats.TargetsFor(f.Kind, f.Ext, OfficeEngine.Any, 1).Where(t => !Formats.MergeOnly(t)).ToList();
-            res = res == null ? l : res.Where(t => l.Contains(t)).ToList();
-        }
-        return res ?? [];
+        return Batch.KindSummary(_items) + "  ·  " + Fmt.Bytes(_items.Sum(i => i.Size));
     }
 
     void Build()
@@ -240,7 +225,7 @@ public sealed partial class QuickWindow : Window
         }
         _body.Children.Add(FileCard());
 
-        var targets = Common();
+        var targets = Batch.Common(_items);
         if (targets.Count == 0)
         {
             _body.Children.Add(new TextBlock { Text = Loc.T("quick.noCommon"), Foreground = Br("Sub"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 10) });
@@ -251,9 +236,9 @@ public sealed partial class QuickWindow : Window
         }
 
         _body.Children.Add(new TextBlock { Text = Loc.T("panel.title"), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 10) });
-        var lastId = S.LastTarget.TryGetValue(MainWindow.GroupKey(_items[0]), out var id) ? id : null;
+        var lastId = S.LastTarget.TryGetValue(Batch.GroupKey(_items[0]), out var id) ? id : null;
         // most used first; the rest via "All formats"
-        var popular = targets.Where(t => Popular.Contains(t.Id) || t.Id == lastId).ToList();
+        var popular = targets.Where(t => Batch.Popular.Contains(t.Id) || t.Id == lastId).ToList();
         bool collapse = !_showAll && targets.Count > 10 && popular.Count >= 3;
         var shown = collapse ? popular : targets;
         foreach (var grp in shown.GroupBy(t => t.Group))
@@ -361,7 +346,7 @@ public sealed partial class QuickWindow : Window
     {
         if (_busy) return;
         _busy = true;
-        S.LastTarget[MainWindow.GroupKey(_items[0])] = t.Id;
+        S.LastTarget[Batch.GroupKey(_items[0])] = t.Id;
         foreach (var it in _items) { it.Reset(); it.Target = t; }
 
         _body.Children.Clear();
@@ -390,38 +375,16 @@ public sealed partial class QuickWindow : Window
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         timer.Tick += (_, _) =>
         {
-            double p = _items.Average(i => i.State is State.Done or State.Error or State.Cancelled ? 1 : i.Progress);
+            var (p, done) = Batch.Progress(_items);
             _bar.Value = p;
-            int done = _items.Count(i => i.State is State.Done or State.Error);
             double el = sw.Elapsed.TotalSeconds;
-            string eta = p > 0.03 && el > 3 ? "  ·  " + Loc.F("status.eta", Fmt.Time(el / p - el)) : "";
             var msg = _items.FirstOrDefault(i => i.IsRunning)?.Message;
             if (FfmpegSetup.Busy && p <= 0) { _status.Text = FfmpegSetup.StatusText; return; }
-            _status.Text = (_items.Count > 1 ? $"{done} / {_items.Count}  ·  " : "") + $"{Fmt.Pct(p)}  ·  {Fmt.Time(el)}{eta}" + (msg != null && _items.Count == 1 ? "  ·  " + msg : "");
+            _status.Text = (_items.Count > 1 ? $"{done} / {_items.Count}  ·  " : "") + $"{Fmt.Pct(p)}  ·  {Fmt.Time(el)}{Batch.Eta(p, el)}" + (msg != null && _items.Count == 1 ? "  ·  " + msg : "");
         };
         timer.Start();
 
-        var (heavy, light) = _runner.Slots();
-        var semH = new SemaphoreSlim(heavy); var semL = new SemaphoreSlim(light);
-        var mem = new MemoryGate(Runner.LightBudgetMb(Runner.FreeRamMb()));
-        await Task.WhenAll(_items.Select(async it =>
-        {
-            bool isHeavy = Runner.IsHeavy(it);
-            var sem = isHeavy ? semH : semL;
-            try { await sem.WaitAsync(ct); } catch { it.State = State.Cancelled; return; }
-            IDisposable lease = null;
-            try
-            {
-                if (!isHeavy) lease = await mem.EnterAsync(Runner.EstimateMb(it), ct);
-                it.State = State.Running;
-                await Task.Run(() => _runner.Run(it, ct));
-                it.Progress = 1; it.State = State.Done;
-            }
-            catch (Exception) when (ct.IsCancellationRequested) { it.State = State.Cancelled; }
-            catch (UserError e) { it.Message = e.Message; it.State = State.Error; }
-            catch (Exception e) { Ff.Log("quick: " + e); it.Message = e.Message.Length > 120 ? e.Message[..120] + "…" : e.Message; it.State = State.Error; }
-            finally { lease?.Dispose(); sem.Release(); }
-        }));
+        await Batch.RunAll(_runner, _items, ct);
         timer.Stop();
         _busy = false;
         if (_background)
@@ -444,7 +407,7 @@ public sealed partial class QuickWindow : Window
         _body.Children.Clear();
         _body.Children.Add(FileCard());
         int ok = _items.Count(i => i.IsDone), bad = _items.Count(i => i.State == State.Error);
-        var outs = _items.Where(i => i.IsDone).SelectMany(i => i.OutputFolder != null ? (IEnumerable<string>)[i.OutputFolder] : i.Outputs).Distinct().ToList();
+        var outs = Batch.Outputs(_items);
 
         var box = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 16, 0, 0) };
         var sp = new StackPanel();

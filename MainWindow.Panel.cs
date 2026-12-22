@@ -37,9 +37,9 @@ public partial class MainWindow
             PanelSub.Text = Loc.T("panel.empty");
             return;
         }
-        var groups = _scope.GroupBy(GroupKey).OrderBy(g => g.First().Kind).ToList();
+        var groups = _scope.GroupBy(Batch.GroupKey).OrderBy(g => g.First().Kind).ToList();
         PanelTitle.Text = Loc.T("panel.title");
-        string what = string.Join(", ", _scope.GroupBy(i => Loc.Lower(Formats.KindName(i.Kind))).Select(g => $"{g.Count()} {g.Key}"));
+        string what = Batch.KindSummary(_scope);
         PanelSub.Text = sel
             ? (_scope.Count == 1 ? _scope[0].Name : Loc.F("panel.selected", _scope.Count, what))
             : (Items.Count == 1 ? Items[0].Name : Loc.F("panel.wholeList", what));
@@ -78,7 +78,7 @@ public partial class MainWindow
                     tile.Click += (_, _) =>
                     {
                         foreach (var i in items) { if (!i.IsRunning) { i.Target = t; if (i.IsDone || i.IsError) i.Reset(); } }
-                        S.LastTarget[GroupKey(k)] = t.Id;
+                        S.LastTarget[Batch.GroupKey(k)] = t.Id;
                         BuildPanel(true);
                     };
                     wrap.Children.Add(tile);
@@ -89,7 +89,7 @@ public partial class MainWindow
 
         // ---------- merging ----------
         var first = _scope[0];
-        bool sameTarget = _scope.Count >= 2 && _scope.All(i => i.Target != null && i.Target == first.Target && GroupKey(i) == GroupKey(first));
+        bool sameTarget = _scope.Count >= 2 && _scope.All(i => i.Target != null && i.Target == first.Target && Batch.GroupKey(i) == Batch.GroupKey(first));
         if (sameTarget && Formats.CanMerge(first.Kind, first.Target))
         {
             if (Formats.MergeOnly(first.Target))
@@ -104,77 +104,60 @@ public partial class MainWindow
         }
 
         // ---------- options ----------
-        var ts = _scope.Where(i => i.Target != null).Select(i => (i.Kind, t: i.Target)).ToList();
-        if (ts.Count == 0) return;
-        bool Any(Func<Kind, Target, bool> f) => ts.Any(x => f(x.Kind, x.t));
-
-        bool quality = Any((k, t) => t.UsesQuality && !(t.Id is "thumb"));
-        bool videoOut = Any((k, t) => t.Group == Group.Video && k is Kind.Video or Kind.Anim or Kind.Audio && t.Id != "audio-video");
-        bool encVideo = Any((k, t) => k is Kind.Video or Kind.Anim && t.Id is "mp4" or "mp4-hevc" or "mkv" or "mov" or "webm" or "avi" or "wmv");
-        bool timed = Any((k, t) => k is Kind.Video or Kind.Audio or Kind.Anim && (t.Group is Group.Video or Group.Audio || t.Id.StartsWith("frames")));
-        bool audioOut = Any((k, t) => t.Group == Group.Audio || t.Id == "audio-video");
-        bool videoAudio = Any((k, t) => k == Kind.Video && t.Id is "mp4" or "mp4-hevc" or "mkv" or "mov" or "webm" or "avi" or "wmv");
-        bool imageOut = Any((k, t) => k is Kind.Image or Kind.Anim && t.Group is Group.Image or Group.Document || t.Id is "pages-png" or "pages-jpg" || k == Kind.Image && t.Group == Group.Video);
-        bool frames = Any((k, t) => t.Id.StartsWith("frames"));
-        bool pages = Any((k, t) => t.Id is "pages-png" or "pages-jpg");
-        bool imgPdf = Any((k, t) => k == Kind.Image && t.Id == "pdf");
-        bool slide = Any((k, t) => k == Kind.Image && t.Id is "slideshow" or "webp-anim" or "gif-still") && _scope.Count > 1;
+        var plan = OptionPlan.For(_scope);
+        if (!plan.Any) return;
         var o = first.Opt;
-
-        if (!(quality || videoOut || timed || audioOut || imageOut || frames || pages)) return;
         Header(Loc.T("opt.header"), top: 22);
 
-        if (quality)
+        if (plan.Quality)
             Segment(Loc.T("opt.quality"), [Loc.T("opt.q0"), Loc.T("opt.q1"), Loc.T("opt.q2"), Loc.T("opt.q3")], o.Quality, v => Set(x => x.Quality = v),
                 Loc.T("opt.quality.tip"));
 
-        if (videoOut)
+        if (plan.VideoOut)
         {
-            Combo(Loc.T("opt.resolution"), [(Loc.T("opt.original"), 0), ("4K · 2160p", 2160), ("1440p", 1440), ("1080p", 1080), ("720p", 720), ("480p", 480), ("360p", 360)],
+            Combo(Loc.T("opt.resolution"), Choices.Heights,
                 o.VideoHeight, v => Set(x => x.VideoHeight = v), Loc.T("opt.resolution.tip"));
-            Combo(Loc.T("opt.fps"), [(Loc.T("opt.original"), 0), ("60 fps", 60), ("30 fps", 30), ("25 fps", 25), ("24 fps", 24), ("15 fps", 15), ("10 fps", 10)],
+            Combo(Loc.T("opt.fps"), Choices.Fps,
                 o.Fps, v => Set(x => x.Fps = v));
         }
-        if (encVideo)
-            ComboD(Loc.T("opt.size"), [(Loc.T("opt.off"), 0), ("8 MB · Discord", 8), ("10 MB", 10), ("16 MB · WhatsApp", 16), ("25 MB · " + Loc.T("opt.email"), 25), ("50 MB", 50), ("100 MB", 100), ("500 MB", 500)],
+        if (plan.EncVideo)
+            ComboD(Loc.T("opt.size"), Choices.SizeLimits,
                 o.SizeLimitMb, v => Set(x => x.SizeLimitMb = v), Loc.T("opt.size.tip"));
 
-        if (timed)
+        if (plan.Timed)
         {
             Gap(6);
             TrimRow(o);
-            ComboD(Loc.T("opt.speed"), [("0.25×", 0.25), ("0.5×", 0.5), ("0.75×", 0.75), (Loc.T("opt.normal"), 1), ("1.25×", 1.25), ("1.5×", 1.5), ("2×", 2), ("4×", 4)],
+            ComboD(Loc.T("opt.speed"), Choices.Speeds,
                 o.Speed, v => Set(x => x.Speed = v));
         }
 
-        if (videoOut || imageOut) RotateRow(o);
+        if (plan.VideoOut || plan.ImageOut) RotateRow(o);
 
-        if (imageOut && !videoOut)
+        if (plan.ImageOut && !plan.VideoOut)
         {
-            ComboS(Loc.T("opt.imageSize"), [(Loc.T("opt.original"), ""), (Fmt.Pct(0.75), "75%"), (Fmt.Pct(0.5), "50%"), (Fmt.Pct(0.25), "25%"),
-                             .. new[] { 3840, 2560, 1920, 1280, 1024, 800, 512, 256 }.Select(n => (Loc.F("opt.longEdge", n), n.ToString()))],
+            ComboS(Loc.T("opt.imageSize"), Choices.ImageSizes,
                 o.ImageSize, v => Set(x => x.ImageSize = v), Loc.T("opt.imageSize.tip"));
             Switch(Loc.T("opt.grayscale"), o.Grayscale, v => Set(x => x.Grayscale = v));
         }
-        if (imgPdf) Switch(Loc.T("opt.a4"), o.PdfA4, v => Set(x => x.PdfA4 = v), Loc.T("opt.a4.tip"));
-        if (slide)
-            ComboD(Loc.T("opt.slideSec"), new[] { 0.5, 1, 2, 3, 5, 8 }.Select(v => (Loc.F("opt.sec", v), v)).ToArray(), o.SlideSec, v => Set(x => x.SlideSec = v));
-        if (frames)
-            ComboD(Loc.T("opt.frameRate"), [(Loc.T("opt.everyFrame"), 0), (Loc.F("opt.perSec", 10), 10), (Loc.F("opt.perSec", 5), 5), (Loc.F("opt.perSec", 2), 2), (Loc.F("opt.perSec", 1), 1),
-                                              (Loc.F("opt.everyNSec", 2), 0.5), (Loc.F("opt.everyNSec", 5), 0.2), (Loc.F("opt.everyNSec", 10), 0.1)],
+        if (plan.ImagePdf) Switch(Loc.T("opt.a4"), o.PdfA4, v => Set(x => x.PdfA4 = v), Loc.T("opt.a4.tip"));
+        if (plan.Slides)
+            ComboD(Loc.T("opt.slideSec"), Choices.SlideSeconds, o.SlideSec, v => Set(x => x.SlideSec = v));
+        if (plan.Frames)
+            ComboD(Loc.T("opt.frameRate"), Choices.FrameRates,
                 o.FrameFps, v => Set(x => x.FrameFps = v), Loc.T("opt.frameRate.tip"));
-        if (pages)
-            Combo(Loc.T("opt.dpi"), [(Loc.T("opt.dpi96"), 96), (Loc.T("opt.dpi150"), 150), (Loc.T("opt.dpi200"), 200), (Loc.T("opt.dpi300"), 300), (Loc.T("opt.dpi600"), 600)],
+        if (plan.Pages)
+            Combo(Loc.T("opt.dpi"), Choices.Dpis,
                 o.Dpi, v => Set(x => x.Dpi = v));
 
-        if (audioOut || videoAudio)
+        if (plan.AudioOut || plan.VideoAudio)
         {
             Gap(6);
-            if (videoAudio) Switch(Loc.T("opt.mute"), o.Mute, v => Set(x => x.Mute = v));
+            if (plan.VideoAudio) Switch(Loc.T("opt.mute"), o.Mute, v => Set(x => x.Mute = v));
             Switch(Loc.T("opt.normalize"), o.Normalize, v => Set(x => x.Normalize = v), Loc.T("opt.normalize.tip"));
-            if (audioOut) Switch(Loc.T("opt.mono"), o.Mono, v => Set(x => x.Mono = v));
+            if (plan.AudioOut) Switch(Loc.T("opt.mono"), o.Mono, v => Set(x => x.Mono = v));
         }
-        if (encVideo)
+        if (plan.EncVideo)
             Switch(Loc.T("opt.fastCopy"), o.FastCopy, v => Set(x => x.FastCopy = v), Loc.T("opt.fastCopy.tip"));
     }
 
