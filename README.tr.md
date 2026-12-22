@@ -67,6 +67,16 @@ Video ve ses dönüşümleri [FFmpeg](https://ffmpeg.org) kullanır. Kurulum dos
 
 İndirme resmî [FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) sürümlerinden yapılır (win64, GPL, shared, ~90 MB); kurulumun içindekiyle aynı yapıdır.
 
+## Mac'te Alchemy
+
+- Sürüm sayfasından `Alchemy-<sürüm>-Mac-arm64.dmg` (Apple Silicon: M1 ve sonrası) ya da `Alchemy-<sürüm>-Mac-x64.dmg` (Intel) dosyasını indir,
+  aç ve Alchemy'yi Uygulamalar'a sürükle. macOS 14 veya sonrası gerekir. ffmpeg içindedir.
+- Alchemy'nin henüz ücretli Apple sertifikası yok, bu yüzden macOS ilk açılışta durdurur: **Bitti**'yi seç, sonra
+  **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç**. macOS güncellemeden sonra yeniden sorabilir.
+- Video, ses, resim, PDF, altyazı ve veri dosyalarını dönüştürür: pencereden, dosyayı sürükleyerek ya da Finder'da sağ tık → **Hızlı İşlemler** ile.
+- Word, Excel ve PowerPoint dosyalarını dönüştürme Mac sürümünde yok.
+- Ayarlar: `~/Library/Application Support/Creaps/Alchemy`. Mac sürümü `Mac/` klasöründe (Avalonia, .NET 10); `Mac/package.sh` onu Mac'te paketler.
+
 ## Ayarlar nerede
 
 | Ne | Nerede |
@@ -98,6 +108,8 @@ Metinler `Localization\Strings.en.txt` ve `Strings.tr.txt` dosyalarında (`anaht
 - [PdfPig](https://github.com/UglyToad/PdfPig) — Apache 2.0
 - [Svg.Skia](https://github.com/wieslawsoltes/Svg.Skia) — MIT
 - [.NET](https://github.com/dotnet/runtime) — MIT
+- Mac sürümü: Avalonia ve HarfBuzzSharp (MIT), Inter yazı tipi (SIL Open Font License 1.1) ve GNU GPL v3 lisanslı FFmpeg 9.1, derleme: [Martin Riedl](https://ffmpeg.martin-riedl.de)
+  ([derleme betiği](https://git.martin-riedl.de/ffmpeg/build-script)), kaynak: <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz>. PDF sayfalarını ve birçok resmi macOS'in kendisi okur.
 
 ## Lisans
 

@@ -71,6 +71,16 @@ The download comes from the official [FFmpeg-Builds](https://github.com/BtbN/FFm
 
 ![ffmpeg downloading by itself](docs/ffmpeg-download-en.png)
 
+## Alchemy on a Mac
+
+- Download `Alchemy-<version>-Mac-arm64.dmg` (Apple Silicon: M1 and later) or `Alchemy-<version>-Mac-x64.dmg` (Intel) from the release page,
+  open it and drag Alchemy to Applications. Needs macOS 14 or later. ffmpeg is included.
+- Alchemy has no paid Apple certificate yet, so macOS stops it the first time: choose **Done**, then
+  **System Settings → Privacy & Security → Open Anyway**. macOS may ask again after an update.
+- Converts video, audio, images, PDF, subtitles and data files, from the window, by dropping files, or in Finder with a right click → **Quick Actions**.
+- Converting Word, Excel and PowerPoint files is not in the Mac version.
+- Settings: `~/Library/Application Support/Creaps/Alchemy`. The Mac version is in `Mac/` (Avalonia, .NET 10); `Mac/package.sh` builds it on a Mac.
+
 ## Where things are stored
 
 | What | Where |
@@ -102,6 +112,8 @@ Texts are in `Localization\Strings.en.txt` and `Strings.tr.txt` (`key=value`).
 - [PdfPig](https://github.com/UglyToad/PdfPig) — Apache 2.0
 - [Svg.Skia](https://github.com/wieslawsoltes/Svg.Skia) — MIT
 - [.NET](https://github.com/dotnet/runtime) — MIT
+- Mac version: Avalonia and HarfBuzzSharp (MIT), the font Inter (SIL Open Font License 1.1) and FFmpeg 9.1 under the GNU GPL v3, build by [Martin Riedl](https://ffmpeg.martin-riedl.de)
+  ([build script](https://git.martin-riedl.de/ffmpeg/build-script)), source: <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz>. PDF pages and many images are read by macOS itself.
 
 ## License
 
