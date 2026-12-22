@@ -12,7 +12,7 @@ using Avalonia.Threading;
 namespace Alchemy;
 
 /// <summary>
-/// "Transformation complete" notification: a small card at the top right of the screen, where a Mac shows notifications. It is the app's own window:
+/// "Transformation complete" notification: a small card at the bottom right of the screen, above the Dock (the system's own ones are at the top). It is the app's own window:
 /// the system's notifications need a signed app. Never takes the focus, stacks, and stays while the pointer is on it.
 /// </summary>
 public sealed class Notice : Window
@@ -60,7 +60,7 @@ public sealed class Notice : Window
         if (text.Length > 0)
         {
             // folded by default so the card stays small
-            var box = new ScrollViewer { MaxHeight = 150, IsVisible = false, Margin = new Thickness(0, 6, 0, 0), Content = Ui.Text(text, 12.5, margin: new Thickness(0, 0, 14, 0), wrap: true) };
+            var box = new ScrollViewer { MaxHeight = 150, IsVisible = false, Margin = new Thickness(0, 6, 0, 0), Content = Ui.Text(text, 13, margin: new Thickness(0, 0, 14, 0), wrap: true) };
             var toggle = Ui.Button("\uE70D", Loc.T("update.whatsNew"), null, "link", glyphSize: 11);
             toggle.Foreground = Ui.Hex("#8FB4FF"); toggle.HorizontalAlignment = HorizontalAlignment.Left; toggle.Margin = new Thickness(-6, 3, 0, 0); toggle.Padding = new Thickness(6, 3);
             var arrow = (GlyphIcon)((StackPanel)toggle.Content).Children[0];
@@ -103,7 +103,7 @@ public sealed class Notice : Window
 
     StackPanel Body(string title, string closeTip)
     {
-        var close = Ui.Button("\uE8BB", null, Dismiss, "icon", closeTip, 11); close.Width = 26; close.Height = 24; close.Margin = new Thickness(0, -4, -2, 0);
+        var close = Ui.Button("\uE8BB", null, Dismiss, "icon", closeTip, 11); close.Width = 28; close.Height = 28; close.Margin = new Thickness(0, -6, -4, -4);
         var t = Ui.Text(title, 15, bold: true);
         var sp = Ui.Col(0, Ui.Grid("*,Auto", "Auto", (t, 0, 0), (close, 1, 0)));
         sp.Margin = new Thickness(12, 0, 0, 0); sp.VerticalAlignment = VerticalAlignment.Center;
@@ -164,14 +164,14 @@ public sealed class Notice : Window
     }
 
     // ---------------- placement / animation ----------------
-    /// <summary>Top right under the menu bar, on the screen of the main window; more than one: below each other.</summary>
+    /// <summary>Bottom right above the Dock, on the screen of the main window; more than one: on top of each other.</summary>
     void Place()
     {
         var scr = (App.Main is { IsVisible: true } m ? m.Screens.ScreenFromWindow(m) : null) ?? Screens.Primary ?? Screens.All.FirstOrDefault();
         if (scr == null) return;
-        double k = DesktopScaling, y = scr.WorkingArea.Y;
-        foreach (var n in _open.TakeWhile(n => n != this)) y += (n.Height - 14) * k;
-        Position = new PixelPoint((int)(scr.WorkingArea.Right - Width * k), (int)y);
+        double k = DesktopScaling, y = scr.WorkingArea.Bottom;
+        foreach (var n in _open.TakeWhile(n => n != this)) y -= (n.Height - 14) * k;
+        Position = new PixelPoint((int)(scr.WorkingArea.Right - Width * k), (int)(y - Height * k));
     }
 
     void Appear()

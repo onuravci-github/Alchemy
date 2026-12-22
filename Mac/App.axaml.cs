@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -15,6 +16,9 @@ public partial class App : Application
     /// <summary>The main window, or null while only the small window is open.</summary>
     public static MainWindow Main => _main;
     public static bool Quitting => _quitting;
+#if LOCAL_TESTS
+    public static Action Started;
+#endif
     /// <summary>Is anything being converted, in any window?</summary>
     public static bool AnyRunning => _main?.Running == true || _quick.Any(q => q.Busy);
 
@@ -37,6 +41,7 @@ public partial class App : Application
             // ⌘Q, log out: ask first if anything is being converted, also in a small window that was closed meanwhile
             life.ShutdownRequested += (_, e) => { if (!_quitting && AnyRunning) { e.Cancel = true; ShowMain(null); _main.AskQuit(); } };
             Ff.Warm();
+            Dispatcher.UIThread.Post(NameSystemItems);
             // Finder hands files over as an event right after the start: only if none came, the main window opens
             if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime act) act.Activated += (_, e) =>
             {
@@ -49,7 +54,12 @@ public partial class App : Application
             OneInstance.Listen(paths => Dispatcher.UIThread.Post(() => { if (paths.Count > 0) FromFinder(paths); else ShowMain(null); }));
             var args = life.Args?.Where(a => !a.StartsWith('-') && (File.Exists(a) || Directory.Exists(a))).ToList() ?? [];
             if (args.Count > 0) FromFinder(args);
-            DispatcherTimer.RunOnce(() => { _started = true; if (_quick.Count == 0) ShowMain(null); }, TimeSpan.FromMilliseconds(OperatingSystem.IsMacOS() ? 350 : 10));
+            DispatcherTimer.RunOnce(() => {
+                _started = true; if (_quick.Count == 0) ShowMain(null);
+#if LOCAL_TESTS
+                Started?.Invoke();
+#endif
+            }, TimeSpan.FromMilliseconds(OperatingSystem.IsMacOS() ? 350 : 10));
             DispatcherTimer.RunOnce(() => { Finder.Refresh(); MacUpdate.ReportFailed(); _ = MacUpdate.Check(false); }, TimeSpan.FromSeconds(6));
         }
         base.OnFrameworkInitializationCompleted();
@@ -91,7 +101,7 @@ public partial class App : Application
         var old = _main; if (old == null) return;
         _main = new MainWindow(old.Items);
         _main.Closed += MainClosed;
-        foreach (var (item, text) in _menu) item.Header = text();
+        NameSystemItems();
         _main.Show(); _main.ShowSettings();
         old.Close();
     }
@@ -102,10 +112,24 @@ public partial class App : Application
     {
         var m = new NativeMenu();
         NativeMenuItem Add(Func<string> text, Action act) { var i = new NativeMenuItem(text()); i.Click += (_, _) => act(); m.Add(i); _menu.Add((i, text)); return i; }
-        Add(() => Loc.T("settings.title") + "…", () => { ShowMain(null); _main.ShowSettings(); }).Gesture = new Avalonia.Input.KeyGesture(Avalonia.Input.Key.OemComma, Ui.CmdKey);
-        if (MacUpdate.CanUpdate) Add(() => Loc.T("update.check"), () => { ShowMain(null); _ = MacUpdate.Check(true); });
-        Add(() => Loc.T("main.help.tip"), () => { ShowMain(null); _main.ShowHelp(); });
+        Add(() => Loc.T("mac.bar.about"), MacNative.ShowAbout);
+        m.Add(new NativeMenuItemSeparator());
+        Add(() => Loc.T("settings.title") + "…", () => { ShowMain(null); _main.ShowSettings(); }).Gesture = new KeyGesture(Key.OemComma, Ui.CmdKey);
+        if (MacUpdate.CanUpdate) Add(() => Loc.T("mac.bar.check"), () => { ShowMain(null); _ = MacUpdate.Check(true); });
         NativeMenu.SetMenu(this, m);
+    }
+
+    /// <summary>Avalonia adds Services, Hide, Hide Others, Show All and Quit to the same menu, always in English: found once, then named like the rest.</summary>
+    public static void NameSystemItems()
+    {
+        foreach (var i in NativeMenu.GetMenu(Current)?.Items.OfType<NativeMenuItem>().Where(i => _menu.All(m => m.item != i)).ToList() ?? [])
+        {
+            string key = i.Header switch { "Services" => "services", "Hide Others" => "hideOthers", "Show All" => "showAll", "Quit" or "Quit Alchemy" => "quit", "Hide Alchemy" => "hide", _ => null };
+            if (key == null) continue;
+            if (key == "hideOthers") i.Gesture = new KeyGesture(Key.H, KeyModifiers.Meta | KeyModifiers.Alt);   // Avalonia gives it ⌥⌘Q
+            _menu.Add((i, () => Loc.T("mac.bar." + key)));
+        }
+        foreach (var (item, text) in _menu) item.Header = text();
     }
 
     // ---------- running conversions ----------

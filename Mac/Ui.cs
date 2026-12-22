@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.VisualTree;
 
 namespace Alchemy;
 
@@ -56,6 +57,16 @@ public static class Ui
         foreach (var (c, col, row) in items) { Avalonia.Controls.Grid.SetColumn(c, col); Avalonia.Controls.Grid.SetRow(c, row); g.Children.Add(c); }
         return g;
     }
+
+    /// <summary>"~/Movies" instead of "/Users/name/Movies" (the whole path belongs in the tooltip).</summary>
+    public static string Short(string path)
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return home.Length > 1 && path.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? "~" + path[home.Length..].Replace('\\', '/') : path;
+    }
+
+    /// <summary>An open drop-down list gets Esc, Return and the arrow keys before the window does.</summary>
+    public static bool ListOpen(Visual w) => w.GetVisualDescendants().OfType<ComboBox>().Any(c => c.IsDropDownOpen);
 
     public static T Tip<T>(T c, string tip) where T : Control { if (tip != null) ToolTip.SetTip(c, tip); return c; }
 
@@ -138,7 +149,7 @@ public static class Ui
     /// <summary>A small capital-letter heading.</summary>
     public static TextBlock Heading(string text, Thickness margin)
     {
-        var t = Text(Loc.Upper(text), 10.5, "Dim", true, margin); t.HorizontalAlignment = HorizontalAlignment.Left; return t;
+        var t = Text(Loc.Upper(text), 12, "Dim", true, margin); t.HorizontalAlignment = HorizontalAlignment.Left; return t;
     }
 
     // ---------- logo ----------
@@ -158,6 +169,14 @@ public static class Ui
         RenderOptions.SetBitmapInterpolationMode(i, BitmapInterpolationMode.HighQuality);
         return i;
     }
+}
+
+/// <summary>Line height for a font size (texts that set their own keep it).</summary>
+public sealed class LineRoom : Avalonia.Data.Converters.IValueConverter
+{
+    public static readonly LineRoom I = new();
+    public object Convert(object v, Type t, object p, System.Globalization.CultureInfo c) => v is double size ? Math.Round(size * 1.38) : double.NaN;
+    public object ConvertBack(object v, Type t, object p, System.Globalization.CultureInfo c) => throw new NotSupportedException();
 }
 
 /// <summary>

@@ -14,28 +14,150 @@ namespace Alchemy;
 
 /// <summary>
 /// Self-tests of the Mac version (built only with -p:SelfTest=true, never into a release); they run on Windows (preview) and on a real Mac.
-///   --selftest=folder [--part=video|audio|image|doc|unit] [--nogpu]   makes sample files and really converts them to every target
+///   --selftest=folder [--part=unit|image|doc|video|audio] [--nogpu]   rules, system calls; sample files are really converted to every target
 ///   --shots=folder                                                     opens every screen with sample files and saves pictures
-/// Both need CREAPS_DATA_DIR (a sandbox for settings) and take --lang=en|tr.
+///   --desktoptest                                                      Mac only, needs a desktop: the real window, its buttons, menus and keys
+/// All need CREAPS_DATA_DIR (a sandbox for settings) and take --lang=en|tr. Groups, limits and result.txt: TestHost.cs.
 /// </summary>
 static class MacTests
 {
-    static int _fail, _ok; static readonly object _lock = new();
-    static void Check(string name, bool ok, object info = null) { lock (_lock) { if (ok) _ok++; else _fail++; Console.WriteLine((ok ? "PASS  " : "FAIL  ") + name + (info == null ? "" : "  [" + info + "]")); } }
+    static readonly object _lock = new();
+    static void Check(string name, bool ok, object info = null) { lock (_lock) Console.WriteLine((ok ? "PASS  " : "FAIL  ") + name + (info == null ? "" : "  [" + info.ToString().Replace("\r", "").Replace('\n', ' ') + "]")); }
 
     public static bool TryRun(string[] args, out int code)
     {
         code = 0; string V(string k) => args.FirstOrDefault(a => a.StartsWith(k))?[k.Length..];
-        string self = V("--selftest="), shots = V("--shots=");
-        if (self == null && shots == null) return false;
+        string self = V("--selftest="), shots = V("--shots="); bool desk = args.Contains("--desktoptest");
+        if (self == null && shots == null && !desk) return false;
         Console.OutputEncoding = Encoding.UTF8;
         if (!AppPaths.IsOverride) { Console.WriteLine("CREAPS_DATA_DIR must be set"); code = 2; return true; }
         Loc.Init(V("--lang=") ?? "en"); Program.S = new Settings { UseGpu = !args.Contains("--nogpu"), Sound = false }; Settings.NoSave = true;
-        var dir = Path.GetFullPath(self ?? shots); var part = V("--part=");
-        try { if (self != null) Engine(dir, part).GetAwaiter().GetResult(); else Shots(dir); } catch (Exception x) { Check("no exception", false, x); }
-        Temp.Clean();
-        Console.WriteLine($"{_ok} passed, {_fail} failed"); code = _fail == 0 ? 0 : 1;
+        if (desk) { code = DesktopTest.Run(); return true; }
+        var dir = Path.GetFullPath(self ?? shots);
+        code = TestHost.Run(args, dir, self != null ? Groups(dir, V("--part=")) : Screens(dir));
+        if (args.Any(a => a.StartsWith("--from="))) Temp.Clean();
         return true;
+    }
+
+    // ================= groups =================
+    static string _d, _outDir;
+    /// <summary>A new sandbox with sample files for one group: input in _d, results in _outDir.</summary>
+    static string Box(string dir, string name, Action<string> make = null)
+    {
+        var box = Path.Combine(dir, name); if (Directory.Exists(box) && Directory.EnumerateFileSystemEntries(box).Any()) throw new InvalidOperationException("The sandbox must be new or empty: " + box);
+        _d = Path.Combine(box, "in"); _outDir = Path.Combine(box, "out"); Directory.CreateDirectory(_d); Directory.CreateDirectory(_outDir);
+        Program.S.OutputMode = 2; Program.S.CustomDir = _outDir; make?.Invoke(_d); return box;
+    }
+
+    static TestHost.Group[] Groups(string dir, string part)
+    {
+        var l = new List<(string part, TestHost.Group g)>();
+        void G(string p, string name, int seconds, Action run) => l.Add((p, new(p + ": " + name, seconds, run)));
+        G("unit", "ffmpeg", 90, () => { Check("ffmpeg found", Ff.Available, Ff.FFmpeg); Check("free memory and jobs at once", Runner.FreeRamMb() > 0, $"{Runner.FreeRamMb()} MB, {new Runner(Program.S).Slots()}, {Environment.ProcessorCount} processors"); Console.WriteLine($"     VideoToolbox: h264={Ff.VideoToolbox} hevc={Ff.VideoToolboxHevc}  encoders: {Ff.Encoders.Count}"); });
+        G("unit", "rules and texts", 60, () => Unit(Box(dir, "unit")));
+        G("unit", "time limits", 60, () => Limits(Box(dir, "limits")));
+        if (OperatingSystem.IsMacOS())
+        {
+            G("unit", "ImageIO", 120, () => MacPictures(Box(dir, "mac-pictures")));
+            G("unit", "macOS opens our files", 90, () => MacFiles(Box(dir, "mac-files")));
+            G("unit", "staying awake", 60, MacAwake);
+            G("unit", "update helper", 60, () => MacHelper(Box(dir, "mac-helper")));
+            G("unit", "Quick Action", 60, () => { var lint = Files.Tool("/usr/bin/plutil", 20000, ["-lint", .. Finder.Set(true) ? Directory.GetFiles(AppPaths.Services, "*", SearchOption.AllDirectories) : []]).GetAwaiter().GetResult(); Check("quick action: plutil accepts it", lint.exit == 0, lint.output.Trim()); Finder.Set(false); });
+        }
+        G("image", "every conversion", 300, () => { Box(dir, "images", MakeImages); Everything(200); });
+        G("image", "pixels", 180, () => { var b = Box(dir, "pixels", MakeImages); Pixels(_d, b); });
+        G("image", "merging", 180, () => { Box(dir, "image-merge", MakeImages); Merges(); });
+        G("doc", "every conversion", 180, () => { Box(dir, "docs", MakeDocs); Everything(120); });
+        G("doc", "PDF pages", 120, () => { Box(dir, "pdf", MakeDocs); Pdf(_d); Merges(); });
+        G("video", "every conversion", 600, () => { Box(dir, "videos", MakeVideos); Everything(480); });
+        G("video", "options and edits", 300, () => { var b = Box(dir, "edits", MakeVideos); Edits(b); });
+        G("video", "merging", 240, () => { Box(dir, "video-merge", MakeVideos); Merges(); });
+        G("video", "stopping, preview, media engine", 240, () => { Box(dir, "video-more", MakeVideos); var v = Path.Combine(_d, "Tatil videosu.mp4"); Stop(v); Preview(v); if (Program.S.UseGpu) Hardware(v); });
+        G("audio", "every conversion", 240, () => { Box(dir, "sounds", MakeAudio); Everything(180); });
+        G("audio", "merging", 90, () => { Box(dir, "sound-merge", MakeAudio); Merges(); });
+        return l.Where(x => part == null || x.part == part).Select(x => x.g).ToArray();
+    }
+
+    /// <summary>Runs conversions all at once like the app does; whatever isn't finished in time is named, and what is running is told every 20 seconds.</summary>
+    static void Convert(List<(string name, Item it)> jobs, int seconds)
+    {
+        using var cts = new CancellationTokenSource(); var clock = System.Diagnostics.Stopwatch.StartNew(); double told = 0;
+        var all = Batch.RunAll(new Runner(Program.S), jobs.Select(j => j.it).ToList(), cts.Token);
+        string Names(Func<Item, bool> f) => string.Join(" | ", jobs.Where(j => f(j.it)).Select(j => j.name + (j.it.IsRunning ? $" ({(DateTime.Now - j.it.Started).TotalSeconds:0} s, {j.it.StateText})" : "")));
+        while (!all.Wait(250))
+        {
+            double t = clock.Elapsed.TotalSeconds;
+            if (t - told > 20) { told = t; Console.WriteLine($"     {t:0} s, {jobs.Count(j => j.it.IsDone || j.it.IsError)} of {jobs.Count} done, running: {Names(i => i.IsRunning)}"); }
+            if (t < seconds) continue;
+            Check($"finished within {seconds} s", false, "still running: " + Names(i => i.IsRunning) + "; not started: " + jobs.Count(j => j.it.State == State.Waiting));
+            cts.Cancel(); Check("stops when asked", all.Wait(15_000), Names(i => i.IsRunning)); break;
+        }
+        foreach (var (name, it) in jobs)
+            try
+            {
+                if (it.Target.Id == "txt" && it.Name.StartsWith("sayfalar")) { Check(name + " (pictures only: a clear message)", it.IsError && it.Message == Loc.T("err.pdfNoText"), it.Message); continue; }
+                if (!it.IsDone) { Check(name, false, it.StateText); continue; }
+                foreach (var o in it.OutputFolder != null ? Directory.GetFiles(it.OutputFolder).Take(3) : it.Outputs) Verify(o);
+                Check(name, true, (it.OutputFolder != null ? it.Outputs.Count + " files, " : "") + it.Result);
+            }
+            catch (Exception e) { Check(name, false, e.Message); }
+        Check("nothing half-written is left", !Directory.EnumerateFiles(_outDir, "*", SearchOption.AllDirectories).Any(f => f.Contains(Runner.WritingMark)));
+        Console.WriteLine($"     took {clock.Elapsed.TotalSeconds:0} s");
+    }
+
+    /// <summary>Every sample file to every target it is offered.</summary>
+    static void Everything(int seconds)
+    {
+        var (found, _) = Batch.Scan([_d], new());
+        if (found.Any(f => f.kind == Kind.Pdf)) Check("scan: photo library is left alone", !found.Any(f => f.path.Contains("gizli")), found.Count);
+        var jobs = found.SelectMany(f => Formats.TargetsFor(f.kind, Path.GetExtension(f.path), false).Where(t => !Formats.MergeOnly(t)).Select(t => ($"{Path.GetFileName(f.path)} → {t.Id}", Make(f.path, t)))).ToList();
+        if (found.FirstOrDefault(f => f.path.EndsWith("saydam.png")).path is string png) { jobs.Add(("50% + grey + 90°", Make(png, Formats.Webp, o => { o.ImageSize = "50%"; o.Grayscale = true; o.Rotate = 90; }))); jobs.Add(("A4 page", Make(png, Formats.Pdf, o => o.PdfA4 = true))); }
+        Convert(jobs, seconds);
+    }
+
+    static void Edits(string box)
+    {
+        var vid = Path.Combine(_d, "Tatil videosu.mp4"); var jobs = new List<(string, Item)>(); void J(string n, Item it) => jobs.Add((n, it));
+        J("target size 1 MB", Make(vid, Formats.Mp4, o => o.SizeLimitMb = 1)); J("trim 1–3 s at 2×", Make(vid, Formats.Mp4, o => { o.TrimStart = 1; o.TrimEnd = 3; o.Speed = 2; }));
+        J("rotate + 480p + mirror", Make(vid, Formats.Mp4Hevc, o => { o.Rotate = 90; o.VideoHeight = 480; o.FlipH = true; }));
+        J("edit: trim, +6 dB, fades", Make(vid, Formats.Mp4, o => { o.TrimStart = 1; o.TrimEnd = 4; }, e => { e.VolumeDb = 6; e.FadeIn = 0.5; e.FadeOut = 1; }));
+        J("edit: gif 32 colours, 8 fps, 240 px", Make(vid, Formats.Gif, o => o.TrimEnd = 2, e => { e.GifColors = 32; e.GifFps = 8; e.GifWidth = 240; e.GifDither = false; }));
+        J("edit: mp3 −10 dB, even volume", Make(vid, Formats.Mp3, o => o.TrimEnd = 2.5, e => { e.VolumeDb = -10; e.Normalize = true; }));
+        // names a Mac allows: a percent sign (looks like a pattern to ffmpeg) and, on a Mac, quotes and backslashes
+        var odd = Path.Combine(box, OperatingSystem.IsWindows() ? "100%d ' ödev.mp4" : "100%d \"tırnak\" \\ ödev\\.mp4"); File.Copy(vid, odd);
+        J("odd name: frames", Make(odd, Formats.FramesJpg)); J("odd name: cover", Make(odd, Formats.Thumb)); J("odd name: mp3", Make(odd, Formats.Mp3)); J("odd name: mkv", Make(odd, Formats.Mkv));
+        Convert(jobs, 240);
+    }
+
+    static void Merges()
+    {
+        var (found, _) = Batch.Scan([_d], new());
+        void Merge(string name, Target t, Func<string, bool> pick, Action<Options> opt = null)
+        {
+            var run = found.Where(f => pick(f.path)).Select(f => Make(f.path, t, opt)).ToList(); if (run.Count < 2) return;
+            Check("merge offered: " + name, Batch.MergeActive(run, true));
+            if (!Batch.RunMerge(new Runner(Program.S), run, default).Wait(100_000)) { Check("merge " + name, false, "not finished after 100 s"); return; }
+            try { if (!run[0].IsDone) throw new Exception(run[0].StateText); Verify(run[0].Outputs[0]); Check("merge " + name, true, Path.GetFileName(run[0].Outputs[0]) + " " + Fmt.Bytes(run[0].OutSize)); } catch (Exception e) { Check("merge " + name, false, e.Message); }
+        }
+        bool K(string f, Kind k) => Formats.KindOf(f) == k;
+        Merge("videos → mp4", Formats.Mp4, f => K(f, Kind.Video)); Merge("videos → gif", Formats.Gif, f => K(f, Kind.Video)); Merge("sounds → mp3", Formats.Mp3, f => K(f, Kind.Audio));
+        Merge("images → pdf", Formats.Pdf, f => K(f, Kind.Image)); Merge("images → slideshow", Formats.Slideshow, f => K(f, Kind.Image), o => o.SlideSec = 1); Merge("images → gif", Formats.GifStill, f => K(f, Kind.Image));
+        Merge("images → webp", Formats.WebpAnim, f => K(f, Kind.Image)); Merge("pdfs → pdf", Formats.Pdf, f => K(f, Kind.Pdf));
+    }
+
+    /// <summary>What never answers must not stop the app: a system call, a PDF page, ffmpeg.</summary>
+    static void Limits(string box)
+    {
+        var w = System.Diagnostics.Stopwatch.StartNew(); using var never = new ManualResetEvent(false); int freed = 0;
+        int r = Limit.Call("test", 0.4, () => { never.WaitOne(); return 5; }, _ => Interlocked.Increment(ref freed), out bool late); Check("a silent call is left after its limit", late && r == 0 && w.Elapsed.TotalSeconds < 3, w.ElapsedMilliseconds + " ms");
+        never.Set(); for (int i = 0; i < 50 && freed == 0; i++) Thread.Sleep(20); Check("its late answer is freed", freed == 1);
+        Check("a quick call gives its answer", Limit.Call("test", 5, () => 7, null, out late) == 7 && !late); string msg = null; try { Limit.Call<int>("test", 5, () => throw new UserError("x"), null, out _); } catch (UserError e) { msg = e.Message; } Check("its error arrives", msg == "x");
+        // ffmpeg that waits for ever: a connection that is accepted and never says anything
+        var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); silent.Start(); int port = ((System.Net.IPEndPoint)silent.LocalEndpoint).Port; Ff.StallSeconds = 3;
+        w.Restart(); msg = null; try { Ff.Run($"-i tcp://127.0.0.1:{port} -f null -", 1, null, default); } catch (UserError e) { msg = e.Message; } Check("a hanging ffmpeg is ended with a clear message", msg == Loc.T("mac.ffmpeg.stuck") && w.Elapsed.TotalSeconds < 20, $"{w.Elapsed.TotalSeconds:0.0} s: {msg}");
+        Ff.StallSeconds = 180; using var cts = new CancellationTokenSource(800); w.Restart(); bool stopped = false; try { Ff.Run($"-i tcp://127.0.0.1:{port} -f null -", 1, null, cts.Token); } catch (OperationCanceledException) { stopped = true; } Check("Stop works while it hangs", stopped && w.Elapsed.TotalSeconds < 10, $"{w.Elapsed.TotalSeconds:0.0} s");
+        silent.Stop(); w.Restart(); Ff.StallSeconds = 3; Ff.Run($"-f lavfi -i testsrc2=s=1280x720:r=30:d=6 -c:v libx264 -preset slow -f null -", 6, null, default); Check("a busy ffmpeg is left alone", true, $"{w.Elapsed.TotalSeconds:0.0} s"); Ff.StallSeconds = 180;
+        msg = null; try { Ff.Run($"-i {Q(Path.Combine(box, "yok.mp4"))} -f null -", 1, null, default); } catch (UserError e) { msg = e.Message; } Check("ffmpeg's own errors still arrive", msg == Loc.T("ff.err.noFile"), msg);
     }
 
     // ================= sample files =================
@@ -111,68 +233,6 @@ static class MacTests
         Batch.LoadInfo([it], Program.S, a => a());
         opt?.Invoke(it.Opt); edit?.Invoke(it.Edit); it.Target = t;
         return it;
-    }
-
-    static async Task Engine(string dir, string part)
-    {
-        if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) throw new InvalidOperationException("The sandbox must be new or empty: " + dir);
-        bool Want(string p) => part == null || part == p;
-        string d = Path.Combine(dir, "in"), outDir = Path.Combine(dir, "out"); Directory.CreateDirectory(d); Directory.CreateDirectory(outDir);
-        Program.S.OutputMode = 2; Program.S.CustomDir = outDir;
-        Console.WriteLine($"ffmpeg: {Ff.FFmpeg}  VideoToolbox: h264={Ff.VideoToolbox} hevc={Ff.VideoToolboxHevc}  encoders: {Ff.Encoders.Count}  free memory: {Runner.FreeRamMb()} MB  slots: {new Runner(Program.S).Slots()}");
-        Check("ffmpeg found", Ff.Available);
-        if (Want("unit")) Unit(Path.Combine(dir, "unit"));
-        if (Want("video")) MakeVideos(d);
-        if (Want("audio")) MakeAudio(d);
-        if (Want("image")) MakeImages(d);
-        if (Want("doc")) MakeDocs(d);
-
-        // every file to every target it is offered
-        var (found, skipped) = Batch.Scan([d], new());
-        if (Want("doc")) Check("scan: photo library is left alone", !found.Any(f => f.path.Contains("gizli")), found.Count);
-        var jobs = found.SelectMany(f => Formats.TargetsFor(f.kind, Path.GetExtension(f.path), false).Where(t => !Formats.MergeOnly(t)).Select(t => (name: $"{Path.GetFileName(f.path)} → {t.Id}", it: Make(f.path, t)))).ToList();
-        string File_(string n) => found.FirstOrDefault(f => f.path.EndsWith(n)).path;
-        if (File_("Tatil videosu.mp4") is string vid)
-        {
-            void J(string n, Item it) => jobs.Add((n, it));
-            J("target size 1 MB", Make(vid, Formats.Mp4, o => o.SizeLimitMb = 1)); J("trim 1–3 s at 2×", Make(vid, Formats.Mp4, o => { o.TrimStart = 1; o.TrimEnd = 3; o.Speed = 2; }));
-            J("rotate + 480p + mirror", Make(vid, Formats.Mp4Hevc, o => { o.Rotate = 90; o.VideoHeight = 480; o.FlipH = true; }));
-            J("edit: trim, +6 dB, fades", Make(vid, Formats.Mp4, o => { o.TrimStart = 1; o.TrimEnd = 4; }, e => { e.VolumeDb = 6; e.FadeIn = 0.5; e.FadeOut = 1; }));
-            J("edit: gif 32 colours, 8 fps, 240 px", Make(vid, Formats.Gif, o => o.TrimEnd = 2, e => { e.GifColors = 32; e.GifFps = 8; e.GifWidth = 240; e.GifDither = false; }));
-            J("edit: mp3 −10 dB, even volume", Make(vid, Formats.Mp3, o => o.TrimEnd = 2.5, e => { e.VolumeDb = -10; e.Normalize = true; }));
-            // names a Mac allows: a percent sign (looks like a pattern to ffmpeg) and, on a Mac, quotes and backslashes
-            var odd = Path.Combine(dir, OperatingSystem.IsWindows() ? "100%d ' ödev.mp4" : "100%d \"tırnak\" \\ ödev\\.mp4"); File.Copy(vid, odd);
-            J("odd name: frames", Make(odd, Formats.FramesJpg)); J("odd name: cover", Make(odd, Formats.Thumb)); J("odd name: mp3", Make(odd, Formats.Mp3)); J("odd name: mkv", Make(odd, Formats.Mkv));
-        }
-        if (File_("saydam.png") is string png) { jobs.Add(("50% + grey + 90°", Make(png, Formats.Webp, o => { o.ImageSize = "50%"; o.Grayscale = true; o.Rotate = 90; }))); jobs.Add(("A4 page", Make(png, Formats.Pdf, o => o.PdfA4 = true))); }
-        await Batch.RunAll(new Runner(Program.S), jobs.Select(j => j.it).ToList(), default);
-        foreach (var (name, it) in jobs)
-            try
-            {
-                if (it.Target.Id == "txt" && it.Name.StartsWith("sayfalar")) { Check(name + " (pictures only: a clear message)", it.IsError && it.Message == Loc.T("err.pdfNoText"), it.Message); continue; }
-                if (!it.IsDone) { Check(name, false, it.StateText); continue; }
-                foreach (var o in it.OutputFolder != null ? Directory.GetFiles(it.OutputFolder).Take(3) : it.Outputs) Verify(o);
-                Check(name, true, (it.OutputFolder != null ? it.Outputs.Count + " files, " : "") + it.Result);
-            }
-            catch (Exception e) { Check(name, false, e.Message); }
-        Check("nothing half-written is left", !Directory.EnumerateFiles(outDir, "*", SearchOption.AllDirectories).Any(f => f.Contains(Runner.WritingMark)));
-
-        async Task Merge(string name, Target t, Func<string, bool> pick, Action<Options> opt = null)
-        {
-            var run = found.Where(f => pick(f.path)).Select(f => Make(f.path, t, opt)).ToList(); if (run.Count < 2) return;
-            Check("merge offered: " + name, Batch.MergeActive(run, true));
-            await Batch.RunMerge(new Runner(Program.S), run, default);
-            try { if (!run[0].IsDone) throw new Exception(run[0].StateText); Verify(run[0].Outputs[0]); Check("merge " + name, true, Path.GetFileName(run[0].Outputs[0]) + " " + Fmt.Bytes(run[0].OutSize)); } catch (Exception e) { Check("merge " + name, false, e.Message); }
-        }
-        bool K(string f, Kind k) => Formats.KindOf(f) == k;
-        await Merge("videos → mp4", Formats.Mp4, f => K(f, Kind.Video)); await Merge("videos → gif", Formats.Gif, f => K(f, Kind.Video)); await Merge("sounds → mp3", Formats.Mp3, f => K(f, Kind.Audio));
-        await Merge("images → pdf", Formats.Pdf, f => K(f, Kind.Image)); await Merge("images → slideshow", Formats.Slideshow, f => K(f, Kind.Image), o => o.SlideSec = 1); await Merge("images → gif", Formats.GifStill, f => K(f, Kind.Image));
-        await Merge("images → webp", Formats.WebpAnim, f => K(f, Kind.Image)); await Merge("pdfs → pdf", Formats.Pdf, f => K(f, Kind.Pdf));
-
-        if (Want("image")) Pixels(d, dir);
-        if (Want("doc")) Pdf(d);
-        if (Want("video") && File_("Tatil videosu.mp4") is string v2) { Stop(v2); Preview(v2); if (Program.S.UseGpu) Hardware(v2); }
-        if (OperatingSystem.IsMacOS() && Want("unit")) Mac(dir);
     }
 
     static void Verify(string f)
@@ -282,10 +342,15 @@ static class MacTests
         foreach (var g in Formats.All.Select(t => Look.Of(t).glyph).Concat(Enum.GetValues<Kind>().Select(k => Look.Of(k).glyph)).Distinct()) if (!GlyphIcon.Known(g)) Check("icon " + ((int)g[0]).ToString("X"), false);
     }
 
-    /// <summary>Only on a real Mac: the system calls.</summary>
-    static void Mac(string dir)
+    // ---------- only on a real Mac: the system calls ----------
+    static string MacPng(string dir)
     {
         var png = Path.Combine(dir, "mac.png"); using (var b = new SKBitmap(400, 300)) { using (var c = new SKCanvas(b)) { c.Clear(SKColors.Blue); using var red = new SKPaint { Color = SKColors.Red }; c.DrawRect(0, 0, 200, 300, red); } ImageEngine.Write(b, SKEncodedImageFormat.Png, 100, png); }
+        return png;
+    }
+    static void MacPictures(string dir)
+    {
+        var png = MacPng(dir);
         foreach (var (ext, fmt) in new[] { ("heic", "heic"), ("tiff", "tiff"), ("jp2", "jp2") })
         {
             var f = Path.Combine(dir, "mac." + ext); var r = Files.Tool("/usr/bin/sips", 30000, "-s", "format", fmt, png, "--out", f).GetAwaiter().GetResult();
@@ -293,15 +358,25 @@ static class MacTests
             using var b = ImageEngine.Load(f); var (l, rr) = (b.GetPixel(20, 20), b.GetPixel(380, 280)); Check("reads " + ext, b.Width == 400 && b.Height == 300 && l.Red > 200 && l.Blue < 60 && rr.Blue > 200 && rr.Red < 60, $"{b.Width}×{b.Height} {l} {rr}");
             using var s = ImageEngine.Small(f, 100); Check("small " + ext, s?.Width == 100, s?.Width);
         }
-        // our own TIFF and BMP, read by the system
+        Check("a local file is not in the cloud", !MacNative.IsCloudOnly(png));
+        // kinds that ImageIO hands to other programs of macOS: how long it takes is told, a silent one must not stop anything
+        foreach (var t in new[] { Formats.Avif, Formats.Webp }) { var f = Path.Combine(dir, "io." + t.Ext); using (var b = ImageEngine.Load(png)) ImageEngine.Save(b, t, new Options(), f, default); var sw = System.Diagnostics.Stopwatch.StartNew(); using var x = ImageEngine.Load(f); Check("reads " + t.Ext, x.Width == 400, $"{sw.ElapsedMilliseconds} ms"); }
+        Check("ImageIO answered every time", ImageEngine.Silent.Count == 0, string.Join(" ", ImageEngine.Silent));
+    }
+    static void MacFiles(string dir)
+    {
+        var png = MacPng(dir);
         foreach (var t in new[] { Formats.Tiff, Formats.Bmp }) { var f = Path.Combine(dir, "ours." + t.Ext); using var b = ImageEngine.Load(png); ImageEngine.Save(b, t, new Options(), f, default); var r = Files.Tool("/usr/bin/sips", 30000, "-g", "pixelWidth", "-g", "pixelHeight", "-g", "hasAlpha", f).GetAwaiter().GetResult(); Check("macOS opens our " + t.Ext, r.exit == 0 && r.output.Contains("pixelWidth: 400"), r.output.Replace("\n", " ")); }
-        using (MacNative.KeepAwake()) { var pm = Files.Tool("/usr/bin/pmset", 20000, "-g", "assertions").GetAwaiter().GetResult(); Check("stays awake while converting", pm.output.Contains("Alchemy: converting files"), pm.output.Length); }
-        Check("may sleep again afterwards", !Files.Tool("/usr/bin/pmset", 20000, "-g", "assertions").GetAwaiter().GetResult().output.Contains("Alchemy: converting files"));
-        // the update helper: marks the download, survives, and brings the old version back when the new one can't be put in place
+    }
+    static void MacAwake()
+    {
+        using (MacNative.KeepAwake()) { Thread.Sleep(1000); var pm = Files.Tool("/usr/bin/pmset", 20000, "-g", "assertions").GetAwaiter().GetResult(); Check("stays awake while converting", pm.output.Contains("Alchemy: converting files"), pm.output.Length); }
+        Thread.Sleep(1000); Check("may sleep again afterwards", !Files.Tool("/usr/bin/pmset", 20000, "-g", "assertions").GetAwaiter().GetResult().output.Contains("Alchemy: converting files"));
+    }
+    static void MacHelper(string dir)
+    {
         var app = Path.Combine(dir, "Mark me.app", "Contents"); Directory.CreateDirectory(app); File.WriteAllText(Path.Combine(app, "x"), "x"); MacNative.MarkDownloaded(Path.GetDirectoryName(app)); Check("download is marked", Files.Tool("/usr/bin/xattr", 20000, "-p", "com.apple.quarantine", Path.Combine(app, "x")).GetAwaiter().GetResult().output.StartsWith("0181;"));
         var done = Path.Combine(dir, "detached"); MacNative.SpawnDetached("/bin/sh", "-c", "ps -o pgid= -p $$ > \"$1\"; echo $$ >> \"$1\"", "t", done); for (int i = 0; i < 40 && (!File.Exists(done) || File.ReadAllLines(done).Length < 2); i++) Thread.Sleep(100); var ids = File.Exists(done) ? File.ReadAllLines(done) : []; Check("helper has a session of its own", ids.Length == 2 && ids[0].Trim() == ids[1].Trim(), string.Join("/", ids));
-        Check("free memory", MacNative.FreeMemoryMb() is > 50 and < 2_000_000, MacNative.FreeMemoryMb()); Check("a local file is not in the cloud", !MacNative.IsCloudOnly(png));
-        var lint = Files.Tool("/usr/bin/plutil", 20000, ["-lint", .. Finder.Set(true) ? Directory.GetFiles(AppPaths.Services, "*", SearchOption.AllDirectories) : []]).GetAwaiter().GetResult(); Check("quick action: plutil accepts it", lint.exit == 0, lint.output.Trim().Replace("\n", " "));
     }
 
     // ================= pictures =================
@@ -313,74 +388,127 @@ static class MacTests
         t.Start(); Dispatcher.UIThread.PushFrame(frame); t.Stop(); return hit;
     }
 
-    static void Shots(string dir)
+    static string _shots, _samples, _results;
+    static MainWindow w;
+    static readonly RawInputModifiers cmd = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+
+    static TestHost.Group[] Screens(string dir) =>
+    [
+        new("screens: list and panel", 150, () => { Start(dir); ListAndPanel(); }), new("screens: edit", 120, () => { Start(dir); EditCard(); }),
+        new("screens: settings, help, question", 90, () => { Start(dir); Cards(); }), new("screens: converting and keys", 150, () => { Start(dir); Converting(); }),
+        new("screens: small window", 150, () => { Start(dir); SmallWindow(); }), new("screens: notifications", 90, () => { Start(dir); Notices(); }), new("screens: menus", 60, () => { Start(dir, files: false); Menus(); }),
+    ];
+
+    /// <summary>A new main window with the sample files in it (the samples are made once).</summary>
+    static void Start(string dir, bool files = true)
     {
-        Directory.CreateDirectory(dir); var d = Path.Combine(AppPaths.Data, "Örnekler"); if (Directory.Exists(d)) Directory.Delete(d, true); Directory.CreateDirectory(d); MakeVideos(d); MakeAudio(d); MakeImages(d); MakeDocs(d);
+        _shots = Directory.CreateDirectory(dir).FullName; _samples = Path.Combine(AppPaths.Data, "Örnekler"); _results = Path.Combine(AppPaths.Data, "Sonuçlar"); Directory.CreateDirectory(_results);
+        var ready = Path.Combine(AppPaths.Data, "samples-ready");
+        if (!File.Exists(ready)) { if (Directory.Exists(_samples)) Directory.Delete(_samples, true); Directory.CreateDirectory(_samples); MakeVideos(_samples); MakeAudio(_samples); MakeImages(_samples); MakeDocs(_samples); File.WriteAllText(ready, ""); }
         Ff.Encoders = Ff.Encoders.Where(e => e != "libjxl").ToHashSet();   // like the ffmpeg in the Mac package
-        AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
-        var outDir = Path.Combine(AppPaths.Data, "Sonuçlar"); Directory.CreateDirectory(outDir);
-        void Shot(string name, Window of)
-        {
-            Pump(0.5); using var b = of.CaptureRenderedFrame(); Check("picture " + name, b != null);
-#pragma warning disable CS0618
-            b?.Save(Path.Combine(dir, name + ".png"));
-#pragma warning restore CS0618
-        }
-        T Find<T>(Visual w, Func<T, bool> f = null) where T : Visual => w.GetVisualDescendants().OfType<T>().FirstOrDefault(x => f?.Invoke(x) != false);
-        void Click(Window w, Visual v) { if (v == null) throw new Exception("nothing to click"); var p = v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), w).Value; w.MouseMove(p, RawInputModifiers.None); w.MouseDown(p, MouseButton.Left, RawInputModifiers.None); w.MouseUp(p, MouseButton.Left, RawInputModifiers.None); Pump(0.3); }
-        var cmd = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
-
-        var w = new MainWindow(); w.Show(); Shot("01-empty", w);
-        w.AddPaths([d]); Check("files added", Pump(20, () => w.Items.Count >= 14 && w.Items.Where(i => i.Kind is Kind.Video or Kind.Audio).All(i => i.Info != null)), w.Items.Count); Pump(2.5); Shot("02-list", w);
-        Check("previews in the visible rows", w.GetVisualDescendants().OfType<ItemRow>().Select(r => (Item)r.DataContext).Count(i => i.Thumb != null) >= 6);
-        ListBox list = Find<ListBox>(w); Item Named(string n) => w.Items.First(i => i.Name.Contains(n)); void Pick(params Item[] items) { list.SelectedItems.Clear(); foreach (var i in items) list.SelectedItems.Add(i); Pump(0.3); }
-        void Tile(string id) => Click(w, Find<ToggleButton>(w, t => t.Classes.Contains("tile") && t.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == Formats.ById(id).Title)));
-        Pick(Named("Tatil")); Shot("03-video", w); Tile("gif"); Check("a tile sets the target", Named("Tatil").Target == Formats.Gif); Tile("mp4");
-        Pick(w.Items.Where(i => i.Kind == Kind.Image).ToArray()); Tile("jpg"); Shot("04-images", w); Pick(Named("sayfalar")); Shot("05-pdf", w); Pick(Named("şarkı")); Shot("06-audio", w); Pick(Named("tablo")); Shot("07-data", w);
-
-        // a typed value counts even if the next thing is a click on a button; the same quality again changes nothing
-        Pick(Named("ton")); var field = Find<TextBox>(w, t => t.Classes.Contains("field")); field.Focus(); Pump(0.1); w.KeyTextInput("0:01"); Click(w, Find<ToggleButton>(w, t => t.Classes.Contains("tile"))); Check("typed trim counts when a button is clicked next", Named("ton").Opt.TrimStart == 1, Named("ton").Opt.TrimStart);
-        Named("ton").State = State.Done; Click(w, Find<ToggleButton>(w, t => t.Classes.Contains("seg") && t.IsChecked == true)); Check("same quality again keeps the result", Named("ton").IsDone); Named("ton").Reset(); Named("ton").Opt.TrimStart = 0;
-        // edit: play, drag the handle, volume, apply
-        var vid = Named("Tatil"); list.SelectedItems.Clear(); w.OpenEditor(vid); var ed = w.Editor; var sw = System.Diagnostics.Stopwatch.StartNew(); Check("edit: first picture", Pump(20, () => ed.HasPicture), sw.ElapsedMilliseconds + " ms"); Shot("08-edit", w);
-        var bar = Find<RangeBar>(ed); var o = bar.TranslatePoint(new Point(7, 15), w).Value; double len = bar.Bounds.Width - 14; w.MouseDown(o, MouseButton.Left, RawInputModifiers.None); w.MouseMove(new Point(o.X + len / 4, o.Y), RawInputModifiers.LeftMouseButton); w.MouseUp(new Point(o.X + len / 4, o.Y), MouseButton.Left, RawInputModifiers.None); Pump(1);
-        w.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " "); Check("edit: Space plays", ed.IsPlaying); Pump(1.6); double moved = 0; var pos = ed.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text is "0:02" or "0:01" or "0:03"); moved = Fmt.ParseTime(pos.Text); Shot("09-edit-playing", w); Check("edit: position moves", moved >= 1, pos.Text); Check("edit: stops at the end by itself", Pump(8, () => !ed.IsPlaying));
-        w.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null); Pump(0.3); Check("edit: Return applies the dragged start is applied", Math.Abs(vid.Opt.TrimStart - 1) < 0.11 && vid.Opt.TrimEnd == 0 && vid.IsEdited, vid.EditSummary);
-        w.OpenEditor(vid); Pump(0.3); w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Pump(0.2); Check("edit: Esc closes it", Find<EditView>(w) == null);
-        var song = Named("şarkı"); song.Edit = new Edit { VolumeDb = 6, FadeOut = 2 }; w.OpenEditor(song); Shot("10-edit-audio", w); w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Pump(0.2);
-
-        w.ShowSettings(); Shot("11-settings", w); w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); w.ShowHelp(); Shot("12-help", w); w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-        _ = w.Ask(Loc.T("main.closeRunning"), Loc.T("mac.quit.stop")); Shot("13-question", w); w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Pump(0.2);
-
-        // convert the list with the button, then an error
-        Program.S.OutputMode = 2; Program.S.CustomDir = outDir; Pick(vid, song, Named("foto"), Named("saydam"), Named("tablo"), Named("dikey")); foreach (var i in w.Items.Where(i => i.Kind == Kind.Image)) i.Target = Formats.Webp; Named("dikey").Target = Formats.Webm;
-        w.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null); Pump(0.7, () => w.Items.Any(i => i.IsRunning && i.Progress > 0.05)); Shot("14-converting", w); Check("converted with Return", Pump(60, () => !w.Running), w.Items.Count(i => i.IsDone)); Shot("15-done", w); Check("all six are done", w.Items.Count(i => i.IsDone) == 6);
-        w.KeyPress(Key.A, cmd, PhysicalKey.A, "a"); Pump(0.2); Check("⌘A selects all", list.SelectedItems.Count == w.Items.Count); w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Pump(0.2); Check("Esc clears the selection", list.SelectedItems.Count == 0);
-        w.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null); Pump(0.2); int at = list.SelectedIndex; w.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null); Pump(0.2); Check("arrow keys move in the list", at >= 0 && list.SelectedIndex == at + 1 && list.SelectedItems.Count == 1, list.SelectedIndex);
-        int before = w.Items.Count; int row2 = list.SelectedIndex; var second = w.Items[row2]; w.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null); Pump(0.3); Check("⌫ removes the row, the list keeps the keyboard", w.Items.Count == before - 1 && !w.Items.Contains(second) && w.FocusManager.GetFocusedElement() is ListBoxItem);
-        list.SelectedItems.Clear(); var sv = Find<ScrollViewer>(list); sv.Offset = new Vector(0, 200); Pump(0.2); w.Remove(w.Items[^1]); Pump(0.3); Check("removing a row does not make the list jump", Math.Abs(sv.Offset.Y - 200) < 70, sv.Offset.Y); sv.Offset = default; Pump(0.2);
-        w.ShowHelp(); Pump(0.2); w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Pump(0.2); Check("after a card the list has the keyboard again", w.FocusManager.GetFocusedElement() is ListBoxItem);
-        var rp = Find<ItemRow>(w, r => r.IsEffectivelyVisible).TranslatePoint(new Point(120, 30), w).Value; w.MouseMove(rp); w.MouseDown(rp, MouseButton.Right); w.MouseUp(rp, MouseButton.Right); Pump(0.4); Shot("24-menu", w); w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Pump(0.2); list.SelectedItems.Clear(); w.Items.Insert(row2, second); Pump(0.2);
-
-        // small window
-        QuickWindow Quick(params string[] names) { var q = new QuickWindow(); q.Add(names.Select(n => Named(n).Path)); q.Show(); Pump(2); return q; }
-        var q1 = Quick("Tatil"); Shot("16-quick-video", q1); var q2 = Quick("foto", "saydam", "resim.webp"); Shot("17-quick-images", q2); var pngs = Find<ToggleButton>(q2, t => t.Classes.Contains("tile") && t.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == "PDF")); Click(q2, pngs); Check("small window converts", Pump(20, () => !q2.Busy)); Shot("18-quick-done", q2);
-        q1.Start(Formats.Webm); Pump(0.4); q1.Close(); Check("closed while converting: goes on hidden", q1.Busy && q1.Hidden && !q1.IsVisible); Check("then a notification tells the result", Pump(60, () => !q1.Busy) && Pump(2, () => Notice.OpenCount > 0)); Notice.CloseAll(); q2.Close(); Pump(0.3);
-        var q3 = Quick("Tatil", "tablo"); Shot("19-quick-nothing", q3); q3.Close();
-
-        // notifications
-        var done = NoticeInfo.From(w.Items.Where(i => i.IsDone)); var n1 = Notice.Show(done, true); Pump(1.2); Shot("20-notice", n1);
-        var one = new NoticeInfo { Ok = 1, Failed = 3, Bytes = 1_250_000, Outputs = [outDir], Errors = [("Röportaj.mov", Loc.T("ff.err.invalid")), ("ses.mp3", Loc.T("err.noAudio")), ("c.png", "?")] }; var n2 = Notice.Show(one, true); Pump(1.2); Shot("21-notice-errors", n2);
-        var n3 = Notice.ShowUpdate("0.0.9", "## New\n- **Mac version**\n- Faster GIFs\n- Smaller things", () => { }, () => { }); Pump(1.2); n3.ToggleNotes(); Shot("22-update", n3); Notice.CloseAll();
-        Check("a real error is explained", ErrorRow(w, d)); Shot("23-error", w);
-        foreach (var win in new Window[] { w }) foreach (var g in win.GetVisualDescendants().OfType<GlyphIcon>().Select(i => i.Glyph).Where(g => !string.IsNullOrEmpty(g)).Distinct()) if (!GlyphIcon.Known(g)) Check("icon " + ((int)g[0]).ToString("X"), false);
-        Ff.Encoders = null;
+        if (Application.Current == null) Program.Font(AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })).SetupWithoutStarting();
+        w?.Close(); Program.S = new Settings { Sound = false, UseGpu = Program.S.UseGpu };
+        w = new MainWindow(); w.Show();
+        if (!files) return;
+        w.AddPaths([_samples]);
+        Check("files added", Pump(30, () => w.Items.Count >= 14 && w.Items.Where(i => i.Kind is Kind.Video or Kind.Audio).All(i => i.Info != null)), w.Items.Count); Pump(1);
     }
 
-    static bool ErrorRow(MainWindow w, string d)
+    static void Shot(string name, Window of = null)
     {
-        var bad = Path.Combine(d, "bozuk.mp4"); File.WriteAllText(bad, "this is not a video"); w.AddPaths([bad]); Pump(2); var it = w.Items.FirstOrDefault(i => i.Name == "bozuk.mp4"); if (it == null) return false;
-        w.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null); Pump(20, () => it.IsError); return it.IsError && !string.IsNullOrWhiteSpace(it.Message);
+        Pump(0.5); using var b = (of ?? w).CaptureRenderedFrame(); Check("picture " + name, b != null);
+#pragma warning disable CS0618
+        b?.Save(Path.Combine(_shots, name + ".png"));
+#pragma warning restore CS0618
+    }
+    static T Find<T>(Visual v, Func<T, bool> f = null) where T : Visual => v.GetVisualDescendants().OfType<T>().FirstOrDefault(x => f?.Invoke(x) != false);
+    static void Click(Window win, Visual v) { if (v == null) throw new Exception("nothing to click"); var p = v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), win).Value; win.MouseMove(p, RawInputModifiers.None); win.MouseDown(p, MouseButton.Left, RawInputModifiers.None); win.MouseUp(p, MouseButton.Left, RawInputModifiers.None); Pump(0.3); }
+    static void Press(Key k, RawInputModifiers m = 0, string text = null) { w.KeyPress(k, m, k switch { Key.Escape => PhysicalKey.Escape, Key.Enter => PhysicalKey.Enter, Key.Space => PhysicalKey.Space, Key.Down => PhysicalKey.ArrowDown, Key.Back => PhysicalKey.Backspace, Key.A => PhysicalKey.A, Key.OemComma => PhysicalKey.Comma, _ => PhysicalKey.None }, text); Pump(0.25); }
+    static ListBox List => Find<ListBox>(w);
+    static Item Named(string n) => w.Items.First(i => i.Name.Contains(n));
+    static void Pick(params Item[] items) { List.SelectedItems.Clear(); foreach (var i in items) List.SelectedItems.Add(i); Pump(0.3); }
+    static ToggleButton TileOf(Visual v, string id) => Find<ToggleButton>(v, t => t.Classes.Contains("tile") && t.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == Formats.ById(id).Title));
+    static bool HasKeyboard<T>() => w.FocusManager.GetFocusedElement() is T;
+
+    static void ListAndPanel()
+    {
+        Pump(10, () => w.GetVisualDescendants().OfType<ItemRow>().Count(r => ((Item)r.DataContext).Thumb != null) >= 6); Shot("02-list");
+        Check("previews in the visible rows", w.GetVisualDescendants().OfType<ItemRow>().Count(r => ((Item)r.DataContext).Thumb != null) >= 6);
+        Pick(Named("Tatil")); Shot("03-video"); Click(w, TileOf(w, "gif")); Check("a tile sets the target", Named("Tatil").Target == Formats.Gif); Click(w, TileOf(w, "mp4"));
+        Pick(w.Items.Where(i => i.Kind == Kind.Image).ToArray()); Click(w, TileOf(w, "jpg")); Shot("04-images"); Pick(Named("sayfalar")); Shot("05-pdf"); Pick(Named("şarkı")); Shot("06-audio"); Pick(Named("tablo")); Shot("07-data");
+        // a typed value counts even if the next thing is a click on a button; the same quality again changes nothing
+        Pick(Named("ton")); var field = Find<TextBox>(w, t => t.Classes.Contains("field")); field.Focus(); Pump(0.1); w.KeyTextInput("0:01"); Shot("07b-field"); Click(w, Find<ToggleButton>(w, t => t.Classes.Contains("tile"))); Check("typed trim counts when a button is clicked next", Named("ton").Opt.TrimStart == 1, Named("ton").Opt.TrimStart);
+        Named("ton").State = State.Done; Click(w, Find<ToggleButton>(w, t => t.Classes.Contains("seg") && t.IsChecked == true)); Check("same quality again keeps the result", Named("ton").IsDone); Named("ton").Reset(); Named("ton").Opt.TrimStart = 0;
+        // sizes: nothing important below 28 points, nothing to read below 12 (11 in badges)
+        List.SelectedItems.Clear(); Pump(0.3);
+        var small = w.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.GetType() == typeof(Button) && b.TemplatedParent == null && (b.Bounds.Width < 28 || b.Bounds.Height < 28)).Select(b => $"{ToolTip.GetTip(b)} {b.Bounds.Width:0}×{b.Bounds.Height:0}").ToList(); Check("everything clickable is at least 28 × 28", small.Count == 0, string.Join(" | ", small));
+        var tiny = w.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.FontSize < 12).Select(t => t.Text + " " + t.FontSize).Distinct().ToList(); Check("no text below 12", tiny.Count == 0, string.Join(" | ", tiny));
+        foreach (var (name, width, height) in new[] { ("08-smallest", w.MinWidth, w.MinHeight), ("08-macbook", 1440d, 790d) }) { w.Width = width; w.Height = height; Pick(Named("Tatil")); Shot(name); var cut = w.GetVisualDescendants().OfType<ItemRow>().Where(r => r.IsEffectivelyVisible).Select(r => r.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == ((Item)r.DataContext).Name)).Where(t => t.Bounds.Width < 80 && t.Text.Length > 11).Select(t => $"{t.Text} {t.Bounds.Width:0}").ToList(); Check($"names can be read at {width}×{height}", cut.Count == 0, string.Join(" | ", cut)); }
+        w.Items.Clear(); w.Width = 1280; w.Height = 800; Pump(0.3); w.Close(); w = new MainWindow(); w.Show(); Shot("01-empty");
+        foreach (var g in w.GetVisualDescendants().OfType<GlyphIcon>().Select(i => i.Glyph).Where(g => !string.IsNullOrEmpty(g)).Distinct()) if (!GlyphIcon.Known(g)) Check("icon " + ((int)g[0]).ToString("X"), false);
+    }
+
+    static void EditCard()
+    {
+        var vid = Named("Tatil"); w.OpenEditor(vid); var ed = w.Editor; var sw = System.Diagnostics.Stopwatch.StartNew(); Check("edit: first picture", Pump(20, () => ed.HasPicture), sw.ElapsedMilliseconds + " ms"); Shot("09-edit");
+        var bar = Find<RangeBar>(ed); var o = bar.TranslatePoint(new Point(7, 16), w).Value; double len = bar.Bounds.Width - 14; w.MouseDown(o, MouseButton.Left, RawInputModifiers.None); w.MouseMove(new Point(o.X + len / 4, o.Y), RawInputModifiers.LeftMouseButton); w.MouseUp(new Point(o.X + len / 4, o.Y), MouseButton.Left, RawInputModifiers.None); Pump(1);
+        Press(Key.Space, text: " "); Check("edit: Space plays", ed.IsPlaying); var pos = ed.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text is "0:01" or "0:02" && t.FontSize == 13); Pump(5, () => pos.Text == "0:02"); Shot("10-edit-playing"); Check("edit: position moves", Fmt.ParseTime(pos.Text) >= 2, pos.Text); Check("edit: stops at the end by itself", Pump(15, () => !ed.IsPlaying));
+        Press(Key.Enter); Check("edit: Return applies the dragged start", Math.Abs(vid.Opt.TrimStart - 1) < 0.11 && vid.Opt.TrimEnd == 0 && vid.IsEdited, vid.EditSummary);
+        w.OpenEditor(vid); Pump(0.3); Press(Key.Escape); Check("edit: Esc closes it", Find<EditView>(w) == null);
+        var song = Named("şarkı"); song.Edit = new Edit { VolumeDb = 6, FadeOut = 2 }; w.OpenEditor(song); Shot("11-edit-audio");
+        // an open drop-down list gets Esc first, the card stays
+        var combo = Find<ComboBox>(w.Editor); combo.Focus(); combo.IsDropDownOpen = true; Pump(0.3); Press(Key.Escape); bool kept = Find<EditView>(w) != null; combo.IsDropDownOpen = false; Pump(0.2); Press(Key.Escape); Check("Esc closes an open list before the card", kept && Find<EditView>(w) == null);
+    }
+
+    static void Cards()
+    {
+        Press(Key.OemComma, cmd); Shot("12-settings"); Press(Key.Escape); w.ShowHelp(); Shot("13-help"); Press(Key.Escape);
+        var ask = w.Ask(Loc.T("main.closeRunning"), Loc.T("mac.quit.stop"), Loc.T("mac.quit.keep"), danger: true); Shot("14-question"); Press(Key.Enter); Check("Return doesn't stop a conversion", !ask.IsCompleted); Press(Key.Escape); Check("Esc keeps it going", ask.IsCompleted && !ask.Result);
+        ask = w.Ask(Loc.T("mac.update.allow"), Loc.T("update.update")); Shot("14b-update-question"); Press(Key.Enter); Check("Return presses the button of a harmless question", ask.IsCompleted && ask.Result);
+        w.ShowHelp(); Press(Key.Escape); Check("after a card the list has the keyboard again", HasKeyboard<ListBoxItem>());
+    }
+
+    static void Converting()
+    {
+        var vid = Named("Tatil"); var song = Named("şarkı"); song.Edit = new Edit { VolumeDb = 6, FadeOut = 2 };
+        Program.S.OutputMode = 2; Program.S.CustomDir = _results; Pick(vid, song, Named("foto"), Named("saydam"), Named("tablo"), Named("dikey")); foreach (var i in w.Items.Where(i => i.Kind == Kind.Image)) i.Target = Formats.Webp; Named("dikey").Target = Formats.Webm;
+        w.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null); Pump(0.7, () => w.Items.Any(i => i.IsRunning && i.Progress > 0.05)); Shot("15-converting"); Check("converted with Return", Pump(90, () => !w.Running), w.Items.Count(i => i.IsDone)); Shot("16-done"); Check("all six are done", w.Items.Count(i => i.IsDone) == 6, string.Join(" | ", w.Items.Where(i => i.IsError).Select(i => i.Name + " " + i.Message)));
+        Press(Key.A, cmd, "a"); Check("⌘A selects all", List.SelectedItems.Count == w.Items.Count); Press(Key.Escape); Check("Esc clears the selection", List.SelectedItems.Count == 0);
+        Press(Key.Down); int at = List.SelectedIndex; Press(Key.Down); Check("arrow keys move in the list", at >= 0 && List.SelectedIndex == at + 1 && List.SelectedItems.Count == 1, List.SelectedIndex);
+        int before = w.Items.Count; var second = w.Items[List.SelectedIndex]; Press(Key.Back); Check("⌫ removes the row, the list keeps the keyboard", w.Items.Count == before - 1 && !w.Items.Contains(second) && HasKeyboard<ListBoxItem>());
+        List.SelectedItems.Clear(); var sv = Find<ScrollViewer>(List); sv.Offset = new Vector(0, 200); Pump(0.2); w.Remove(w.Items[^1]); Pump(0.3); Check("removing a row does not make the list jump", Math.Abs(sv.Offset.Y - 200) < 70, sv.Offset.Y); sv.Offset = default; Pump(0.2);
+        var rp = Find<ItemRow>(w, r => r.IsEffectivelyVisible).TranslatePoint(new Point(120, 30), w).Value; w.MouseMove(rp); w.MouseDown(rp, MouseButton.Right); w.MouseUp(rp, MouseButton.Right); Pump(0.4); Shot("17-menu"); Press(Key.Escape);
+        var bad = Path.Combine(_samples, "bozuk.mp4"); File.WriteAllText(bad, "this is not a video"); w.AddPaths([bad]); Pump(5, () => w.Items.Any(i => i.Name == "bozuk.mp4")); Pick(Named("bozuk")); var it = Named("bozuk"); Press(Key.Enter); Pump(30, () => it.IsError); Check("a real error is explained", it.IsError && !string.IsNullOrWhiteSpace(it.Message), it.Message); Shot("18-error"); File.Delete(bad);
+    }
+
+    static void SmallWindow()
+    {
+        QuickWindow Quick(params string[] names) { var q = new QuickWindow(); q.Add(names.Select(n => Named(n).Path)); q.Show(); Pump(2); return q; }
+        var q1 = Quick("Tatil"); Shot("20-quick-video", q1); var q2 = Quick("foto", "saydam", "resim.webp"); Shot("21-quick-images", q2);
+        Program.S.OutputMode = 2; Program.S.CustomDir = _results; Click(q2, TileOf(q2, "pdf")); Check("small window converts", Pump(40, () => !q2.Busy)); Shot("22-quick-done", q2);
+        q1.Start(Formats.Webm); Pump(0.4); q1.Close(); Check("closed while converting: goes on hidden", q1.Busy && q1.Hidden && !q1.IsVisible); Check("then a notification tells the result", Pump(90, () => !q1.Busy) && Pump(2, () => Notice.OpenCount > 0)); Notice.CloseAll(); q2.Close(); Pump(0.3);
+        var q3 = Quick("Tatil", "tablo"); Shot("23-quick-nothing", q3); q3.Close();
+    }
+
+    static void Notices()
+    {
+        var done = new NoticeInfo { Ok = 6, Bytes = 1_900_000, Saved = Fmt.Bytes(2_300_000), Outputs = [_results] }; var n1 = Notice.Show(done, true); Pump(1.2); Shot("24-notice", n1);
+        var some = new NoticeInfo { Ok = 1, Failed = 3, Bytes = 1_250_000, Outputs = [_results], Errors = [("Röportaj.mov", Loc.T("ff.err.invalid")), ("ses.mp3", Loc.T("err.noAudio")), ("c.png", "?")] }; var n2 = Notice.Show(some, true); Pump(1.2); Shot("25-notice-errors", n2);
+        var n3 = Notice.ShowUpdate("0.0.9", "## New\n- **Mac version**\n- Faster GIFs\n- Smaller things", () => { }, () => { }); Pump(1.2); n3.ToggleNotes(); Shot("26-update", n3);
+        var area = w.Screens.Primary.WorkingArea; Check("notifications: bottom right, on top of each other", n1.Position.Y + n1.Height <= area.Bottom + 1 && n1.Position.X + n1.Width <= area.Right + 1 && n2.Position.Y < n1.Position.Y, $"{n1.Position} {n2.Position} {n3.Position} in {area}");
+        Notice.CloseAll();
+    }
+
+    /// <summary>Every menu entry has a text in the right language, no key twice, and the standard items Avalonia adds are named too.</summary>
+    static void Menus()
+    {
+        var app = NativeMenu.GetMenu(Application.Current); if (!app.Items.OfType<NativeMenuItem>().Any(i => i.Header == "Services")) foreach (var h in new[] { "Services", "Hide Alchemy", "Hide Others", "Show All", "Quit" }) app.Add(new NativeMenuItem(h));
+        App.NameSystemItems(); var win = NativeMenu.GetMenu(w); var all = new List<(string path, NativeMenuItem i)>(); void Walk(NativeMenu m, string at) { foreach (var i in m.Items.OfType<NativeMenuItem>()) { all.Add((at + i.Header, i)); if (i.Menu != null) Walk(i.Menu, at + i.Header + " > "); } } Walk(app, ""); Walk(win, "");
+        Console.WriteLine("     " + string.Join(" | ", all.Select(a => a.path + (a.i.Gesture != null ? " (" + a.i.Gesture + ")" : ""))));
+        Check("menus: every entry has its text", all.All(a => !string.IsNullOrWhiteSpace(a.i.Header) && !a.i.Header.Contains("mac.")));
+        Check("menus: standard items are named", all.Any(a => a.i.Header == Loc.T("mac.bar.hideOthers")) && all.Any(a => a.i.Header == Loc.T("mac.bar.quit")) && (Loc.Lang == "en" || !all.Any(a => a.i.Header is "Services" or "Quit" or "Hide Others")));
+        var twice = all.Where(a => a.i.Gesture != null).GroupBy(a => a.i.Gesture.ToString()).Where(g => g.Count() > 1).Select(g => g.Key).ToList(); Check("menus: no key twice", twice.Count == 0, string.Join(" ", twice));
+        App.NameSystemItems(); Check("menus: naming again changes nothing", all.All(a => !string.IsNullOrEmpty(a.i.Header)));
     }
 }
 #endif

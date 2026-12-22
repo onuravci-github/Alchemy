@@ -160,7 +160,7 @@ public partial class MainWindow
     // ---------------- building blocks ----------------
     void Add(Control c) => PanelBody.Children.Add(c);
     void Gap(double h) => Add(new Border { Height = h });
-    void Note(string text) => Add(Ui.Text(text, 12.5, "Sub", margin: new Thickness(0, 2, 0, 8), wrap: true));
+    void Note(string text) => Add(Ui.Text(text, 13, "Sub", margin: new Thickness(0, 2, 0, 8), wrap: true));
     void Switch(string label, bool value, Action<bool> set, string tip = null) => Add(Ui.Switch(label, value, set, tip));
     void Combo<T>(string label, (string, T)[] items, T value, Action<T> set, string tip = null) => Add(Ui.Labeled(label, Ui.Combo(items, value, set), 128, tip));
 

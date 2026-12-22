@@ -28,6 +28,7 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <!-- the SkiaSharp that Avalonia ships; Svg.Skia is the last line built for it -->
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
     <PackageReference Include="Svg.Skia" Version="4.9.1" />

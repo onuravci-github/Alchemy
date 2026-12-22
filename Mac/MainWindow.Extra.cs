@@ -26,7 +26,7 @@ public partial class MainWindow
         {
             Background = Ui.Res(corner ? "CardHi" : "Panel"), BorderBrush = Ui.Res("EdgeHi"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(corner ? 14 : 16), Width = width,
             Padding = corner ? new Thickness(20, 16, 6, 16) : new Thickness(22, 16, 22, 18), Child = content, BoxShadow = BoxShadows.Parse("0 8 32 0 #90000000"),
-            Margin = corner ? new Thickness(0, 50, 14, 20) : new Thickness(24, 20), HorizontalAlignment = corner ? HorizontalAlignment.Right : HorizontalAlignment.Center, VerticalAlignment = corner ? VerticalAlignment.Top : VerticalAlignment.Center,
+            Margin = corner ? new Thickness(0, 56, 12, 20) : new Thickness(24, 20), HorizontalAlignment = corner ? HorizontalAlignment.Right : HorizontalAlignment.Center, VerticalAlignment = corner ? VerticalAlignment.Top : VerticalAlignment.Center,
         };
         var ov = new Panel { Background = corner ? Brushes.Transparent : Ui.Hex("#B0000000"), Focusable = true, Children = { card } };
         Grid.SetRowSpan(ov, 3);
@@ -36,6 +36,11 @@ public partial class MainWindow
         Dispatcher.UIThread.Post(() => ov.Focus());
     }
 
+#if LOCAL_TESTS
+    public bool CardOpen => _layer != null;
+    public void CloseCard() => CloseLayer();
+#endif
+
     void CloseLayer()
     {
         if (_layer == null) return;
@@ -44,14 +49,17 @@ public partial class MainWindow
         var c = _layerClosed; _layerClosed = null; c?.Invoke();
     }
 
-    /// <summary>A question with Cancel and one more button; true if the button was chosen.</summary>
-    public Task<bool> Ask(string text, string ok)
+    /// <summary>
+    /// A question with Cancel (left) and one more button (right); true if that was chosen. Return presses it, except where something is lost
+    /// for good (<paramref name="danger"/>): then it has to be clicked. Esc always cancels.
+    /// </summary>
+    public Task<bool> Ask(string text, string ok, string cancel = null, bool danger = false)
     {
         var done = new TaskCompletionSource<bool>(); bool yes = false;
-        var no = Ui.Button(null, Loc.T("edit.cancel"), CloseLayer); no.MinWidth = 90;
-        var go = Ui.Button(null, ok, () => { yes = true; CloseLayer(); }, "big"); go.Height = 34; go.MinWidth = 110;
+        var no = Ui.Button(null, cancel ?? Loc.T("edit.cancel"), CloseLayer); no.MinWidth = 90; no.Height = 34;
+        var go = Ui.Button(null, ok, () => { yes = true; CloseLayer(); }, danger ? "danger" : "big"); go.Height = 34; go.MinWidth = 110;
         var row = Ui.Row(8, no, go); row.HorizontalAlignment = HorizontalAlignment.Right; row.Margin = new Thickness(0, 18, 0, 0);
-        ShowLayer(Ui.Col(6, Ui.Text(AppPaths.Name, 16, bold: true), Ui.Text(text, 13, "Sub", wrap: true), row), 420, false, () => done.TrySetResult(yes), k => { if (k != Key.Enter) return false; yes = true; CloseLayer(); return true; });
+        ShowLayer(Ui.Col(6, Ui.Text(AppPaths.Name, 16, bold: true), Ui.Text(text, 13, "Sub", wrap: true), row), 420, false, () => done.TrySetResult(yes), k => { if (k != Key.Enter || danger) return false; yes = true; CloseLayer(); return true; });
         return done.Task;
     }
 
@@ -103,7 +111,7 @@ public partial class MainWindow
         }
         var fb = Ui.Button("\uE715", Loc.T("creaps.feedback"), () => { SendFeedback(); CloseLayer(); }, "link", Loc.T("creaps.feedbackTip")); fb.HorizontalAlignment = HorizontalAlignment.Left; fb.Margin = new Thickness(-6, 0, 0, 0);
         Add(fb);
-        Add(Ui.Tip(Ui.Text($"ffmpeg: {FfmpegWhere()}\n{AppPaths.Name} {MacUpdate.Version} · © 2026 Onur AVCI · Creaps", 11.5, "Dim", margin: new Thickness(0, 10, 0, 0), wrap: true), Ff.FFmpeg));
+        Add(Ui.Tip(Ui.Text($"ffmpeg: {FfmpegWhere()}\n{AppPaths.Name} {MacUpdate.Version} · © 2026 Onur AVCI · Creaps", 12, "Dim", margin: new Thickness(0, 10, 0, 0), wrap: true), Ff.FFmpeg));
         ShowLayer(new ScrollViewer { Content = b }, 400, true);
     }
 
@@ -132,7 +140,7 @@ public partial class MainWindow
         {
             string key = k is "data" or "finder" ? "mac.help." + k : "help." + k;
             var h = Ui.Text(Loc.T(key), 13, bold: true, wrap: true); h.VerticalAlignment = VerticalAlignment.Top;
-            var g = Ui.Grid("96,*", "Auto", (h, 0, 0), (Ui.Text(Loc.T(key + ".text"), 12.5, "Sub", wrap: true), 1, 0));
+            var g = Ui.Grid("96,*", "Auto", (h, 0, 0), (Ui.Text(Loc.T(key + ".text"), 13, "Sub", wrap: true), 1, 0));
             g.Margin = new Thickness(0, 0, 0, 10); b.Children.Add(g);
         }
         ShowLayer(new ScrollViewer { Content = b }, 500, true);

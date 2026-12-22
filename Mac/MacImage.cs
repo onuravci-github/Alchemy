@@ -13,6 +13,23 @@ public static unsafe partial class ImageEngine
 {
     static SKBitmap LoadSystem(string path) => ImageIo(path, 0);
 
+    /// <summary>Kinds of files for which ImageIO once didn't answer: until the next start ffmpeg reads them right away.</summary>
+    static readonly HashSet<string> _silent = new(StringComparer.OrdinalIgnoreCase);
+
+    public static List<string> Silent { get { lock (_silent) return _silent.ToList(); } }
+
+    /// <summary>ImageIO with a time limit (longer for a file that is still in iCloud). Null: use another way.</summary>
+    static SKBitmap ImageIo(string path, int side)
+    {
+        if (!OperatingSystem.IsMacOS()) return null;
+        var ext = Path.GetExtension(path);
+        lock (_silent) if (_silent.Contains(ext)) return null;
+        bool cloud = MacNative.IsCloudOnly(path);
+        var b = Limit.Call("ImageIO " + ext, cloud ? 600 : side > 0 ? 15 : 60, () => ImageIoNow(path, side), x => x?.Dispose(), out bool tooLong);
+        if (tooLong && !cloud) lock (_silent) _silent.Add(ext);
+        return b;
+    }
+
     /// <summary>A small version for the list (at most <paramref name="side"/> px); null if ImageIO can't read it.</summary>
     public static SKBitmap Small(string path, int side)
     {
@@ -51,9 +68,8 @@ public static unsafe partial class ImageEngine
     static IntPtr Constant(string lib, string name) => Marshal.ReadIntPtr(Symbol(lib, name));
 
     /// <summary>The image with its rotation applied, in sRGB. <paramref name="side"/> = 0: full size.</summary>
-    static SKBitmap ImageIo(string path, int side)
+    static SKBitmap ImageIoNow(string path, int side)
     {
-        if (!OperatingSystem.IsMacOS()) return null;
         var own = new List<IntPtr>();
         IntPtr Own(IntPtr p) { if (p != IntPtr.Zero) own.Add(p); return p; }
         try

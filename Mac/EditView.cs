@@ -148,7 +148,7 @@ public sealed class EditView : DockPanel
     {
         // −30 … +20 dB in 0.5 dB steps
         var bar = new RangeBar(50, 0, _e.VolumeDb + 30, single: true) { Step = 0.5, Center = 30 };
-        var lbl = Ui.Text(Choices.Volume(_e.VolumeDb), 12.5); lbl.HorizontalAlignment = HorizontalAlignment.Right;
+        var lbl = Ui.Text(Choices.Volume(_e.VolumeDb), 13); lbl.HorizontalAlignment = HorizontalAlignment.Right;
         bar.Changed += (_, _, v) => { _e.VolumeDb = Math.Round(v - 30, 1); lbl.Text = Choices.Volume(_e.VolumeDb); SoundChanged(); };
         bar.DoubleTapped += (_, _) => { _e.VolumeDb = 0; bar.Set(0, 30); lbl.Text = Choices.Volume(0); SoundChanged(); };
         return Ui.Labeled(Loc.T("edit.volume"), Ui.Grid("*,128", "Auto", (bar, 0, 0), (lbl, 1, 0)), 150, Loc.T("edit.volume.tip"));
@@ -179,7 +179,7 @@ public sealed class EditView : DockPanel
             return Ui.Tip(tb, Loc.T(start ? "opt.trimStart.tip" : "opt.trimEnd.tip"));
         }
         _startBox = Field(true); _endBox = Field(false);
-        _lenText = Ui.Text("", 12.5, "Sub"); _lenText.HorizontalAlignment = HorizontalAlignment.Right;
+        _lenText = Ui.Text("", 13, "Sub"); _lenText.HorizontalAlignment = HorizontalAlignment.Right;
         var end = Ui.Text(Loc.T("edit.end"), 13, "Sub", margin: new Thickness(8, 0, 0, 0));
         var g = Ui.Grid("Auto,*", "Auto", (Ui.Row(8, Ui.Text(Loc.T("edit.start"), 13, "Sub"), _startBox, end, _endBox), 0, 0), (_lenText, 1, 0)); g.Margin = new Thickness(0, 4);
         return g;
@@ -223,7 +223,7 @@ public sealed class EditView : DockPanel
     Control Transport()
     {
         _play = Ui.Button("\uE768", null, TogglePlay, "icon", Loc.T("edit.play.tip"), 15); _play.Classes.Add("card"); _play.Width = 34; _play.Height = 30;
-        _posText = Ui.Text(Fmt.Time(_at), 12.5, "Sub");
+        _posText = Ui.Text(Fmt.Time(_at), 13, "Sub");
         return Ui.Row(10, _play, _posText);
     }
 
@@ -284,7 +284,7 @@ public sealed class RangeBar : Control
     {
         _max = Math.Max(0.001, max); _single = single;
         Set(a, !single && b <= 0 ? _max : b);
-        Height = 30; Cursor = new Cursor(StandardCursorType.SizeWestEast);
+        Height = 32; Cursor = new Cursor(StandardCursorType.SizeWestEast);
     }
 
     double W => Math.Max(1, Bounds.Width - 14);
@@ -299,7 +299,7 @@ public sealed class RangeBar : Control
         _drag = _single || db < da || db == da && v > _a ? 1 : 0;
         e.Pointer.Capture(this); e.Handled = true;
         // grabbing a handle must not move it
-        if (Math.Abs(e.GetPosition(this).X - ToX(_drag == 0 ? _a : _b)) > 7) Move(_drag, v);
+        if (Math.Abs(e.GetPosition(this).X - ToX(_drag == 0 ? _a : _b)) > 14) Move(_drag, v);
     }
     protected override void OnPointerMoved(PointerEventArgs e) { if (_drag >= 0) Move(_drag, ToVal(e.GetPosition(this).X)); }
     protected override void OnPointerReleased(PointerReleasedEventArgs e) { _drag = -1; e.Pointer.Capture(null); }
@@ -328,7 +328,7 @@ public sealed class RangeBar : Control
         if (_single && Center >= 0) dc.FillRectangle(Mark, new Rect(ToX(Center) - 1, mid - 6, 2, 12));
         if (to > from) dc.DrawRectangle(Fill, null, new RoundedRect(new Rect(from, mid - 3, to - from, 6), 3));
         if (!_single && _play >= 0) dc.FillRectangle(Brushes.White, new Rect(ToX(Math.Min(_play, _max)) - 1, mid - 11, 2, 22));
-        void Handle(double v) => dc.DrawRectangle(Knob, Edge, new RoundedRect(new Rect(ToX(v) - 6, mid - 10, 12, 20), 4));
+        void Handle(double v) => dc.DrawRectangle(Knob, Edge, new RoundedRect(new Rect(ToX(v) - 7, mid - 11, 14, 22), 5));
         if (!_single) Handle(_a);
         Handle(_b);
     }

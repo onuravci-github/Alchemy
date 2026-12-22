@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Alchemy;
 
 /// <summary>ffmpeg / ffprobe calls.</summary>
-public static class Ff
+public static partial class Ff
 {
     static string _ffmpeg, _ffprobe;
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -218,14 +218,19 @@ public static class Ff
         var err = new StringBuilder();
         p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (err) { if (err.Length < 20000) err.AppendLine(e.Data); } };
         p.BeginErrorReadLine();
-        using var reg = ct.Register(() => { try { p.Kill(true); } catch { } });
-        string line;
-        while ((line = p.StandardOutput.ReadLine()) != null)
+        void Line(string line)
         {
             if (duration > 0 && line.StartsWith("out_time_us=") && long.TryParse(line.AsSpan(12), out var us) && us > 0)
                 progress?.Invoke(Math.Clamp(us / 1e6 / duration, 0, 0.995));
         }
+#if MAC
+        Watch(p, Line, ct);   // ends an ffmpeg that no longer does anything (Mac\Limits.cs)
+#else
+        using var reg = ct.Register(() => { try { p.Kill(true); } catch { } });
+        string line;
+        while ((line = p.StandardOutput.ReadLine()) != null) Line(line);
         p.WaitForExit();
+#endif
         ct.ThrowIfCancellationRequested();
         if (p.ExitCode != 0)
         {

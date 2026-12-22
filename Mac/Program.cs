@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Media;
 
 namespace Alchemy;
 
@@ -18,5 +19,8 @@ public static class Program
         return Build().StartWithClassicDesktopLifetime(args);
     }
 
-    public static AppBuilder Build() => AppBuilder.Configure<App>().UsePlatformDetect();
+    public static AppBuilder Build() => Font(AppBuilder.Configure<App>().UsePlatformDetect());
+
+    /// <summary>Inter for the interface: without a font of its own Avalonia takes Helvetica on a Mac. The test pictures use the same.</summary>
+    public static AppBuilder Font(AppBuilder b) => b.WithInterFont().With(new FontManagerOptions { DefaultFamilyName = "fonts:Inter#Inter" });
 }

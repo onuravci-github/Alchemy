@@ -38,7 +38,7 @@ public sealed class ItemRow : Grid
         _tint.Child = new Panel { Children = { _kind, _thumb } };
 
         _badge = Ui.Button(null, "", () => _w.OpenEditor(_it), "badge");
-        _badge.Content = Ui.Row(4, Ui.Icon("\uE70F", 11), _badgeText); _badge.Margin = new Thickness(8, 0, 0, 0); _badge.VerticalAlignment = VerticalAlignment.Center;
+        _badge.Content = Ui.Row(4, Ui.Icon("\uE70F", 12), _badgeText); _badge.Margin = new Thickness(8, 0, 0, 0); _badge.VerticalAlignment = VerticalAlignment.Center;
         var title = new DockPanel(); DockPanel.SetDock(_badge, Dock.Right); title.Children.Add(_badge); title.Children.Add(_name);
         var texts = Ui.Col(0, title, _details); texts.VerticalAlignment = VerticalAlignment.Center; texts.Margin = new Thickness(12, 0, 10, 0);
 
@@ -46,7 +46,8 @@ public sealed class ItemRow : Grid
         Border Pill(GlyphIcon icon, TextBlock text) => new() { CornerRadius = new CornerRadius(7), Padding = new Thickness(9, 4), MinWidth = 64, Child = CenterRow(icon, text), VerticalAlignment = VerticalAlignment.Center };
         var srcPill = Pill(_srcIcon, _src); srcPill.Background = Ui.Hex("#12362A"); srcPill.BorderBrush = Ui.Hex("#1F6B4C"); srcPill.BorderThickness = new Thickness(1);
         _dstPill = Pill(_dstIcon, _dst);
-        var pills = Ui.Row(8, srcPill, Ui.Icon("\uE72A", 12, Ui.Res("Dim")), _dstPill); pills.Margin = new Thickness(0, 0, 14, 0);
+        var arrow = Ui.Icon("\uE72A", 12, Ui.Res("Dim"));
+        var pills = Ui.Row(8, srcPill, arrow, _dstPill); pills.Margin = new Thickness(0, 0, 14, 0);
 
         var line = new DockPanel(); _stateIcon.Margin = new Thickness(0, 0, 6, 0);
         DockPanel.SetDock(_stateIcon, Dock.Left); DockPanel.SetDock(_result, Dock.Right);
@@ -64,6 +65,16 @@ public sealed class ItemRow : Grid
 
         Control[] all = [_tint, texts, pills, status, _edit, _buttons];
         for (int i = 0; i < all.Length; i++) { SetColumn(all[i], i); Children.Add(all[i]); }
+
+        // in a small window the name comes first: the source format (it is in the line below the name too) and the button's text go
+        var full = _edit.Content; var icon = Ui.Icon("\uE70F", 16); bool? narrow = null;
+        SizeChanged += (_, _) =>
+        {
+            bool now = Bounds.Width < 660; if (now == narrow) return;
+            narrow = now;
+            srcPill.IsVisible = arrow.IsVisible = !now; ColumnDefinitions[3].Width = new GridLength(now ? 124 : 178);
+            _edit.Content = now ? icon : full; _edit.MinWidth = now ? 40 : 112; _edit.Padding = now ? new Thickness(0) : new Thickness(12, 6);
+        };
     }
 
     static StackPanel CenterRow(params Control[] c) { var r = Ui.Row(6, c); r.HorizontalAlignment = HorizontalAlignment.Center; return r; }

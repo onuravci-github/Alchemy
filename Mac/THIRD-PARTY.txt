@@ -7,6 +7,7 @@ FFmpeg 9.1 (Contents/Helpers/ffmpeg, ffprobe): GNU GPL v3, see LICENSE-FFmpeg.tx
   FFmpeg source: https://github.com/FFmpeg/FFmpeg/tree/release/9.1 · https://ffmpeg.org/download.html
 PDFium (libpdfium.dylib): Apache License 2.0 / BSD 3-Clause, https://pdfium.googlesource.com/pdfium/ · binaries: https://github.com/bblanchon/pdfium-binaries
 Avalonia: MIT, https://github.com/AvaloniaUI/Avalonia
+Inter (the font): SIL Open Font License 1.1, https://github.com/rsms/inter · license: https://openfontlicense.org
 SkiaSharp and HarfBuzzSharp: MIT, https://github.com/mono/SkiaSharp · Skia: BSD 3-Clause, https://skia.org · HarfBuzz: MIT, https://github.com/harfbuzz/harfbuzz
 Svg.Skia: MIT, https://github.com/wieslawsoltes/Svg.Skia
 PDFsharp: MIT, https://github.com/empira/PDFsharp

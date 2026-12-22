@@ -36,8 +36,10 @@ public static class Files
             using var p = Process.Start(psi);
             var o = p.StandardOutput.ReadToEndAsync(); var e = p.StandardError.ReadToEndAsync();
             using var cts = new CancellationTokenSource(timeoutMs);
-            try { await p.WaitForExitAsync(cts.Token); } catch (OperationCanceledException) { try { p.Kill(true); } catch { } return (-1, ""); }
-            return (p.ExitCode, await o + await e);
+            try { await p.WaitForExitAsync(cts.Token); }
+            catch (OperationCanceledException) { try { p.Kill(true); } catch { } Ff.Log($"{exe} did not end within {timeoutMs / 1000} s"); return (-1, Path.GetFileName(exe) + ": " + Loc.T("mac.tool.stuck")); }
+            var rest = TimeSpan.FromSeconds(5);
+            return (p.ExitCode, await o.WaitAsync(rest) + await e.WaitAsync(rest));
         }
         catch (Exception e) { return (-1, e.Message); }
     }

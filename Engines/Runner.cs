@@ -71,6 +71,9 @@ public sealed partial class Runner
     public void Run(Item it, CancellationToken ct)
     {
         var t = it.Target ?? throw new UserError(Loc.T("err.noTarget"));
+#if MAC
+        Ff.InputLoading = () => MacNative.IsCloudOnly(it.Path);
+#endif
         if (NeedsFfmpeg(it, t)) Ff.Require(ct, m => it.Message = m);
         Action<double> prog = v => it.Progress = v;
         var dir = OutDir(it.Path);

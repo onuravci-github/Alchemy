@@ -32,9 +32,9 @@ public sealed class QuickWindow : Window
         CanResize = false; Width = 500; Height = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         var name = Ui.Text(AppPaths.Name, 14, bold: true);
-        var full = Ui.Button("\uE740", null, OpenFull, "icon", Loc.T("quick.openFull.tip"), 15); full.Width = 32; full.Height = 30;
-        var close = Ui.Button("\uE8BB", null, Close, "icon", Loc.T("quick.close.tip"), 12); close.Width = 32; close.Height = 30;
-        var head = Ui.Grid("Auto,*,Auto", "Auto", (Ui.Row(8, Ui.LogoImage(22), name), 0, 0), (Ui.Row(0, full, close), 2, 0));
+        var full = Ui.Button("\uE740", null, OpenFull, "icon", Loc.T("quick.openFull.tip"), 15); full.Width = 34; full.Height = 32;
+        var close = Ui.Button("\uE8BB", null, Close, "icon", Loc.T("quick.close.tip"), 12); close.Width = 34; close.Height = 32;
+        var head = Ui.Grid("Auto,*,Auto", "Auto", (Ui.Row(8, Ui.LogoImage(24), name), 0, 0), (Ui.Row(0, full, close), 2, 0));
         head.Background = Brushes.Transparent; head.Margin = new Thickness(0, 0, 0, 12);
         head.PointerPressed += (_, e) => { if (!e.Handled && e.GetCurrentPoint(head).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
         var card = new Border
@@ -121,9 +121,9 @@ public sealed class QuickWindow : Window
         Add(Ui.Text(S.OutputMode switch
         {
             1 => Loc.F("quick.saveSub", Runner.SubFolder),
-            2 when Directory.Exists(S.CustomDir) => Loc.F("quick.saveDir", S.CustomDir),
+            2 when Directory.Exists(S.CustomDir) => Loc.F("quick.saveDir", Ui.Short(S.CustomDir)),
             _ => Loc.T("quick.saveBeside")
-        }, 11.5, "Dim", margin: new Thickness(1, 12, 0, 0)));
+        }, 12, "Dim", margin: new Thickness(1, 12, 0, 0)));
     }
 
     Control FileCard()
