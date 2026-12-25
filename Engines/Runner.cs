@@ -9,7 +9,7 @@ public sealed partial class Runner
     // ---------------- output path ----------------
     public string OutDir(string src)
     {
-        var dir = Path.GetDirectoryName(src);
+        var dir = Path.GetDirectoryName(Playlist.Origin(src));
         switch (S.OutputMode)
         {
             case 1: dir = Path.Combine(dir, SubFolder); break;

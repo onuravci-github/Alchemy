@@ -76,6 +76,27 @@ static class StreamTests
         var gone = Do(List("eksik.m3u8", full.Select(l => l == part[1] ? "yok.ts" : l)), Formats.Mp4);
         check("missing part: a clear message, no short video", gone.IsError && gone.Message == Loc.F("err.playlistMissing", 1, "yok.ts") && gone.Outputs.Count == 0, gone.StateText);
 
+        // ---- lists that are not written by the rules (ffmpeg alone refuses all of these) ----
+        var bare = full.Where(l => l == "#EXTM3U" || l.StartsWith("#EXTINF") || !l.StartsWith('#')).ToArray();
+        void Opens(string name, string list, int pictures = 450) => Good("opens: " + name, Do(list, Formats.Mp4), pictures);
+        string Bytes(string name, string text, System.Text.Encoding e) { var p = Path.Combine(dir, name); File.WriteAllText(p, text, e); return p; }
+        var text = string.Join("\n", full);
+        Opens("only names and lengths", List("sade.m3u8", bare)); Opens("only names", List("adlar.m3u8", part));
+        Opens("byte order mark", Bytes("bom.m3u8", text, new System.Text.UTF8Encoding(true))); Opens("UTF-16", Bytes("utf16.m3u8", text, System.Text.Encoding.Unicode));
+        Opens("empty lines first", Bytes("bosluk.m3u8", "\r\n\r\n" + text.Replace("\n", "\r\n"), new System.Text.UTF8Encoding(false)));
+        Opens("no first line", List("basliksiz.m3u8", full.Skip(1))); Opens("no target length", List("suresiz.m3u8", full.Where(l => !l.Contains("TARGETDURATION"))));
+        Opens("names another list", List("tek.m3u8", ["#EXTM3U", "tam.m3u8"])); Opens("names one video", List("tekvideo.m3u8", ["#EXTM3U", "#EXTINF:-1,Film", Path.Combine("..", Path.GetFileName(mp4))]));
+        foreach (var p in part) { File.Copy(Path.Combine(dir, p), Path.Combine(dir, p.Replace(".ts", ".jpg"))); File.Copy(Path.Combine(dir, p), Path.Combine(dir, p.Replace(".ts", ""))); File.Copy(Path.Combine(dir, p), Path.Combine(dir, p.Replace("part_", "bir parça "))); }
+        Opens("parts called .jpg", List("jpg.m3u8", full.Select(l => l.StartsWith('#') ? l : l.Replace(".ts", ".jpg")))); Opens("parts without extension", List("uzantisiz.m3u8", full.Select(l => l.StartsWith('#') ? l : l.Replace(".ts", ""))));
+        Opens("names from a website", List("site.m3u8", full.Select(l => l.StartsWith('#') ? l : "/video/" + Uri.EscapeDataString(l.Replace("part_", "bir parça ")) + "?key=1&x=2")));
+        using (new FileStream(Path.Combine(dir, "tam.m3u8"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) Opens("while another program has it open", Path.Combine(dir, "tam.m3u8"));
+
+        // what can't become a video says why, and every list is accepted into the window
+        void Says(string name, string list, string message) { var it = Do(list, Formats.Mp4); check("says why: " + name, it.IsError && it.Message == message && Batch.Scan([list], new()) is { skipped: 0, found.Count: 1 }, it.StateText); }
+        Says("empty", List("bos.m3u8", []), Loc.T("err.playlistEmpty"));
+        Says("copy protected", List("drm.m3u8", full.Take(1).Append("#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://x\",KEYFORMAT=\"com.apple.streamingkeydelivery\"").Concat(full.Skip(1))), Loc.T("err.playlistDrm"));
+        Says("TV channels", List("kanallar.m3u8", Enumerable.Range(1, 60).SelectMany(n => new[] { $"#EXTINF:-1 tvg-id=\"{n}\",Kanal {n}", $"http://127.0.0.1:9/{n}.ts" }).Prepend("#EXTM3U")), Loc.F("err.playlistMany", 60));
+
         // ---- several qualities, the worst first, with the sound in a list of its own ----
         var low = Path.Combine(dir, "low.ts"); F($"-i {Q(mp4)} -an -vf scale=160:90 -c:v libx264 -preset ultrafast {Q(low)}");
         var sound = Path.Combine(dir, "sound.ts"); F($"-i {Q(mp4)} -vn -c:a aac {Q(sound)}");
@@ -98,10 +119,13 @@ static class StreamTests
                     var net = c.GetStream(); var r = new StreamReader(net, System.Text.Encoding.Latin1);
                     while (r.ReadLine() is string line && line != "")
                     {
-                        string name = Path.GetFileName(line.Split(' ')[1]), f = Path.Combine(dir, name); while (r.ReadLine() is string h && h != "") { }
+                        string name = Path.GetFileName(line.Split(' ')[1]), f = Path.Combine(dir, name); long skip = 0; while (r.ReadLine() is string h && h != "") if (h.StartsWith("Range: bytes=", StringComparison.OrdinalIgnoreCase)) _ = long.TryParse(h[13..].Split('-')[0], out skip);
                         bool there = File.Exists(f); var b = there ? File.ReadAllBytes(f) : [];
+                        // like real servers it can start in the middle, except for "kopuk": that one breaks off
+                        bool cut = name.StartsWith("kopuk"), range = there && !cut; int from = range ? (int)Math.Min(skip, b.Length) : 0, size = b.Length; b = b[from..(cut ? size / 2 : size)];
                         asked.Enqueue($"{since.Elapsed.TotalSeconds:0.0} s {name}");
-                        net.Write(System.Text.Encoding.Latin1.GetBytes($"HTTP/1.1 {(there ? "200 OK" : "404 Not Found")}\r\nContent-Type: video/mp2t\r\nContent-Length: {b.Length}\r\n\r\n")); net.Write(b);
+                        net.Write(System.Text.Encoding.Latin1.GetBytes($"HTTP/1.1 {(!there ? "404 Not Found" : range ? "206 Partial Content" : "200 OK")}\r\nContent-Type: video/mp2t\r\n{(range ? $"Accept-Ranges: bytes\r\nContent-Range: bytes {from}-{size - 1}/{size}\r\n" : "")}Content-Length: {size - from}\r\n\r\n")); net.Write(b);
+                        if (cut) return;
                         asked.Enqueue($"{since.Elapsed.TotalSeconds:0.0} s {name} sent");
                     }
                 }
@@ -111,6 +135,22 @@ static class StreamTests
         new Thread(() => { try { while (true) { var c = web.AcceptTcpClient(); new Thread(() => Answer(c)) { IsBackground = true }.Start(); } } catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException) { } }) { IsBackground = true }.Start();
         var online = Do(List("web.m3u8", full.Select(l => l.EndsWith(".ts") ? $"http://127.0.0.1:{port}/{l}" : l)), Formats.Mp4);
         Good("parts on the internet", online, 450);
+        string at = $"http://127.0.0.1:{port}/";
+        Good("the whole list on the internet", Do(List("adres.m3u8", ["#EXTM3U", at + "tam.m3u8"]), Formats.Mp4), 450);
+        Good("several qualities on the internet: the best one", Do(List("adres2.m3u8", [at + "ana.m3u8"]), Formats.Mp4), 450);
+        Good("bare list on the internet, parts called .jpg", Do(List("adres3.m3u8", part.Select(p => at + p.Replace(".ts", ".jpg"))), Formats.Mp4), 450);
+        // separate videos on the internet: one row each, results next to the list
+        File.Copy(mp4, Path.Combine(dir, "film.mp4")); var several = List("filmler.m3u8", ["#EXTM3U", "#EXTINF:-1,Birinci: film?", at + "film.mp4", "#EXTINF:-1,", at + "tam.m3u8"]);
+        var rows = Batch.Scan([several], new()).found.Select(f => f.path).ToList();
+        check("separate videos on the internet: a row each", rows.Select(Path.GetFileName).SequenceEqual(["Birinci_ film_.m3u8", "tam.m3u8"]), string.Join(" | ", rows.Select(Path.GetFileName)));
+        foreach (var r in rows) Good("separate video on the internet", Do(r, Formats.Mp4), 450);
+        F($"-i {Q(mp4)} -c copy -movflags +faststart {Q(Path.Combine(dir, "kopuk.mp4"))}"); File.Copy(mp4, Path.Combine(dir, "kopuk2.mp4"));
+        foreach (var name in new[] { "kopuk.mp4", "kopuk2.mp4" }) { var it = Do(List(name + ".m3u8", [at + name]), Formats.Mp4); check("connection breaks off: no half or empty video (" + name + ")", it.IsError && it.Outputs.Count == 0, it.StateText); }
+        check("separate videos: results belong next to the list", rows.All(r => new Runner(new Settings()).OutDir(r) == dir), null);
+        List("canli.m3u8", full.Where(l => !l.Contains("ENDLIST") && !l.Contains("PLAYLIST-TYPE"))); var live = List("adres-canli.m3u8", ["#EXTM3U", at + "canli.m3u8"]);
+        var endless = Do(live, Formats.Mp4); check("live broadcast without an end time: says what to do", endless.IsError && endless.Message == Loc.T("err.playlistLive"), endless.StateText);
+        Good("live broadcast, 5 s of it", Do(live, Formats.Mp4, o => o.TrimEnd = 5), 150);
+        var dead = Do(List("olu.m3u8", ["#EXTM3U", at + "yok.m3u8"]), Formats.Mp4); check("address that is gone: a clear message", dead.IsError && dead.Message == Loc.T("err.playlistLost"), dead.StateText);
         if (!online.IsDone) Console.WriteLine($"     after {since.Elapsed.TotalSeconds:0.0} s; asked for: {string.Join(" | ", asked)}\n     log: {string.Join("\n     ", File.ReadLines(Ff.LogPath).TakeLast(8))}");
         var lost = Do(List("web-eksik.m3u8", full.Select(l => l.EndsWith(".ts") ? $"http://127.0.0.1:{port}/{(l == part[1] ? "yok.ts" : l)}" : l)), Formats.Mp4);
         check("lost part on the internet: a clear message, no short video", lost.IsError && lost.Message == Loc.T("err.playlistLost") && lost.Outputs.Count == 0, lost.StateText);
@@ -119,9 +159,11 @@ static class StreamTests
         // ---- adding a folder ----
         var own = Path.Combine(src, "klasör"); Directory.CreateDirectory(own);
         foreach (var f in hls.Outputs) File.Copy(f, Path.Combine(own, Path.GetFileName(f)));
-        File.Copy(ts.Outputs[0], Path.Combine(own, "ayrı.ts")); File.WriteAllText(Path.Combine(own, "müzik.m3u8"), "#EXTM3U\n#EXTINF:3,a\nsong.mp3\n");
+        File.Copy(ts.Outputs[0], Path.Combine(own, "ayrı.ts")); 
+        F($"-i {Q(mp4)} -vn -t 2 {Q(Path.Combine(own, "a.mp3"))}"); F($"-i {Q(mp4)} -vn -t 2 {Q(Path.Combine(own, "b.mp3"))}"); File.WriteAllText(Path.Combine(own, "müzik.m3u8"), "#EXTM3U\n#EXTINF:200,a\na.mp3\n#EXTINF:180,b\nb.mp3\n");
         var (found, skipped) = Batch.Scan([own], new());
-        check("folder: the list and other videos, not the parts; a list of songs is not a video", found.Count == 2 && skipped == 1 && found.Any(f => f.path.EndsWith("ayrı.ts")) && found.First(f => Playlist.Is(f.path)).size == hls.OutSize, string.Join(" ", found.Select(f => Path.GetFileName(f.path))) + $", {skipped} skipped");
+        check("folder: the stream, other videos and songs, not the parts", found.Count == 4 && skipped == 0 && found.Any(f => f.path.EndsWith("ayrı.ts")) && found.First(f => Playlist.Is(f.path)).size == hls.OutSize, string.Join(" ", found.Select(f => Path.GetFileName(f.path))) + $", {skipped} skipped");
+        check("list of songs: stands for its songs", Batch.Scan([Path.Combine(own, "müzik.m3u8")], new()).found.Select(f => Path.GetFileName(f.path)).SequenceEqual(["a.mp3", "b.mp3"]), null);
         check("folder: added again, still no parts", Batch.Scan([own], found.Select(f => f.path).ToHashSet()).found.Count == 0, null);
 
         // ---- stopping ----

@@ -147,8 +147,9 @@ public static partial class Ff
     // ---------- ffprobe ----------
     public static MediaInfo Info(string path)
     {
+        var (options, open) = Playlist.Input(path);
         var (code, output, why) = RunExe(FFprobe,
-            $"-v error -show_entries format=duration,bit_rate:stream=index,codec_type,codec_name,sample_rate,width,height,r_frame_rate,nb_frames,duration:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate -of json {(Playlist.Is(path) ? Playlist.Options : "")}{Q(Playlist.Open(path))}", 20000);
+            $"-v error -show_entries format=duration,bit_rate:stream=index,codec_type,codec_name,sample_rate,width,height,r_frame_rate,nb_frames,duration:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate -of json {options}{Q(open)}", 20000);
         if (code != 0 || string.IsNullOrWhiteSpace(output)) { why = why.Trim(); Log($"ffprobe {code} {path}: {(why.Length > 400 ? why[^400..] : why)}"); return null; }
         var mi = new MediaInfo();
         using var doc = JsonDocument.Parse(output);
@@ -197,7 +198,7 @@ public static partial class Ff
 
     // ---------- ffmpeg ----------
     /// <summary>The input argument for a video or audio file ("-i …", with what a stream list needs).</summary>
-    public static string In(string path) => (Playlist.Is(path) ? Playlist.Options : "") + "-i " + Q(Playlist.Open(path));
+    public static string In(string path) { var (options, open) = Playlist.Input(path); return options + "-i " + Q(open); }
 
     /// <summary>Tests: when set, <see cref="Run"/> hands the arguments here instead of starting ffmpeg.</summary>
     public static Action<string> Capture;
@@ -210,7 +211,7 @@ public static partial class Ff
     {
         if (Capture != null) { Capture(args); return; }
         Require(ct);
-        bool list = args.Contains(Playlist.Options), lost = false;   // lost parts of a stream are only a warning for ffmpeg
+        bool list = Playlist.IsInput(args), lost = false;   // lost parts of a stream are only a warning for ffmpeg
         var psi = new ProcessStartInfo(FFmpeg, $"-hide_banner -nostdin -y -loglevel {(list ? "warning" : "error")} -progress pipe:1 -nostats " + args)
         {
             WorkingDirectory = folder ?? "",

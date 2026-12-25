@@ -11,6 +11,7 @@ public static class Batch
     {
         var skipped = new List<string>(); var lists = new List<string>();
         var res = new List<(string path, long size, Kind kind)>();
+        var opened = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Consider(string f)
         {
             // skip half-written outputs; ".simya-yaziliyor." is the marker the old Simya build used
@@ -19,7 +20,10 @@ public static class Batch
             if (k == Kind.Unknown) { skipped.Add(f); return; }
             if (Playlist.Is(f))
             {
-                if (!Playlist.IsStream(f)) { skipped.Add(f); return; }   // a music player's list of songs
+                // a list of separate videos or songs stands for them, like a folder; everything else is one video, and if it can't be one, its row tells why
+                if (!opened.Add(Path.GetFullPath(f))) return;
+                var files = Playlist.Separate(f);
+                if (files.Count > 0) { foreach (var x in files) Consider(x); return; }
                 lists.Add(f);
             }
 #if MAC

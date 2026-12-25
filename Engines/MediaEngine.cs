@@ -31,13 +31,28 @@ public static class MediaEngine
 #endif
 
     // ---------------- single file ----------------
-    public static void Convert(Item it, Target t, string outPath, Action<double> progress, CancellationToken ct) => OrProcessor(() => ConvertOnce(it, t, outPath, progress, ct));
+    public static void Convert(Item it, Target t, string outPath, Action<double> progress, CancellationToken ct)
+    {
+        OrProcessor(() => ConvertOnce(it, t, outPath, progress, ct));
+        if (Playlist.Is(it.Path) && Ff.Capture == null) Whole(it, t, outPath);
+    }
+
+    /// <summary>ffmpeg is content with a video that broke off on its way from the internet, even with nothing at all. The user is not.</summary>
+    static void Whole(Item it, Target t, string outPath)
+    {
+        if (t.Group is not (Group.Video or Group.Audio) || t.Id is "gif" or "webp-anim") return;
+        var got = Ff.Info(outPath);
+        bool ok = got != null && got.Duration > 0 && (t.Group == Group.Audio || got.HasVideo);
+        // one video at an address tells its length itself; the lengths in a list can be a guess, and lost parts of a list are noticed while converting
+        if (ok && it.Info?.Duration > 0 && !it.Opt.HasTrim && it.Opt.Speed == 1 && t.Id != "m4r" && Playlist.IsOneAtAnAddress(it.Path)) ok = got.Duration > it.Info.Duration * 0.97 - 1;
+        if (!ok) throw new UserError(Loc.T("err.playlistLost"));
+    }
     static void ConvertOnce(Item it, Target t, string outPath, Action<double> progress, CancellationToken ct)
     {
         Playlist.Check(it.Path);
         var e = it.Edit ?? new Edit();
         var o = Effective(it.Opt, e);
-        var info = it.Info ?? Ff.Info(it.Path) ?? new MediaInfo();
+        var info = it.Info ?? Ff.Info(it.Path) ?? (Playlist.Is(it.Path) ? throw new UserError(Loc.T("err.playlistLost")) : new MediaInfo());
 
         if (it.Kind == Kind.Subtitle)
         {
@@ -45,6 +60,8 @@ public static class MediaEngine
             return;
         }
 
+        // a live broadcast has no end: it is recorded for as long as the user says
+        if (Playlist.Is(it.Path) && info.Duration <= 0 && o.TrimEnd <= 0) throw new UserError(Loc.T("err.playlistLive"));
         double start = Math.Max(0, o.TrimStart);
         double end = o.TrimEnd > start ? Math.Min(o.TrimEnd, info.Duration > 0 ? info.Duration : o.TrimEnd) : info.Duration;
         double inDur = Math.Max(0.04, end - start);
