@@ -27,12 +27,14 @@ jobs:
           bash Mac/get-ffmpeg.sh $([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64) test-app/ffmpeg
           test-app/ffmpeg/ffmpeg -hide_banner -version < /dev/null | head -3
           test-app/ffmpeg/ffmpeg -hide_banner -encoders < /dev/null | grep -E "libx264 |libx265 |libvpx-vp9|libaom-av1|libwebp_anim|libmp3lame|libopus|libvorbis|videotoolbox" || true
+          # streams (.m3u8) with parts on the internet need https
+          test-app/ffmpeg/ffmpeg -hide_banner -protocols < /dev/null 2>/dev/null | grep -wq https
           uptime; sysctl -n hw.ncpu hw.memsize; vm_stat | head -5
           # one command for every test part:  t <seconds> <part> <arguments…>
           cat > t.sh <<'SH'
           sec=$1; name=$2; shift 2
           CREAPS_DATA_DIR="$OUT/$name/data" bash Mac/limit.sh $sec "$OUT/$name/output.txt" ./test-app/Alchemy "$@"; code=$?
-          rm -rf "$OUT/$name"/*/in "$OUT/$name"/*/out "$OUT/$name"/data/{temp,Örnekler,Sonuçlar}   # only results and logs are kept
+          rm -rf "$OUT/$name"/*/in "$OUT/$name"/*/out "$OUT/$name"/*/stream-{in,out} "$OUT/$name"/*/*.mp4 "$OUT/$name"/data/{temp,Örnekler,Sonuçlar}   # only results and logs are kept
           exit $code
           SH
       - name: Rules, texts, time limits and system calls

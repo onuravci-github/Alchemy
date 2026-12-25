@@ -1,5 +1,6 @@
 #if LOCAL_TESTS
 using System.Net;
+using System.Net.Sockets;
 
 namespace Alchemy;
 
@@ -85,24 +86,35 @@ static class StreamTests
         Good("several qualities: the best one, with its sound", Do(master, Formats.Mp4), 450);
 
         // ---- parts on the internet ----
-        using (var web = new HttpListener())
+        // (a server of our own that answers every request at once, like real ones: ffmpeg asks for the next part while it still reads one)
+        var web = new TcpListener(IPAddress.Loopback, 0); web.Start(); int port = ((IPEndPoint)web.LocalEndpoint).Port;
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<string>(); var since = System.Diagnostics.Stopwatch.StartNew();
+        void Answer(TcpClient c)
         {
-            int port = Random.Shared.Next(20000, 60000); web.Prefixes.Add($"http://127.0.0.1:{port}/"); web.Start();
-            _ = Task.Run(async () =>
+            try
             {
-                while (web.IsListening)
-                    try
+                using (c)
+                {
+                    var net = c.GetStream(); var r = new StreamReader(net, System.Text.Encoding.Latin1);
+                    while (r.ReadLine() is string line && line != "")
                     {
-                        var c = await web.GetContextAsync(); var f = Path.Combine(dir, Path.GetFileName(c.Request.Url.LocalPath));
-                        if (File.Exists(f)) { var b = File.ReadAllBytes(f); c.Response.ContentLength64 = b.Length; await c.Response.OutputStream.WriteAsync(b); } else c.Response.StatusCode = 404;
-                        c.Response.Close();
+                        string name = Path.GetFileName(line.Split(' ')[1]), f = Path.Combine(dir, name); while (r.ReadLine() is string h && h != "") { }
+                        bool there = File.Exists(f); var b = there ? File.ReadAllBytes(f) : [];
+                        asked.Enqueue($"{since.Elapsed.TotalSeconds:0.0} s {name}");
+                        net.Write(System.Text.Encoding.Latin1.GetBytes($"HTTP/1.1 {(there ? "200 OK" : "404 Not Found")}\r\nContent-Type: video/mp2t\r\nContent-Length: {b.Length}\r\n\r\n")); net.Write(b);
+                        asked.Enqueue($"{since.Elapsed.TotalSeconds:0.0} s {name} sent");
                     }
-                    catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException or IOException) { }
-            });
-            Good("parts on the internet", Do(List("web.m3u8", full.Select(l => l.EndsWith(".ts") ? $"http://127.0.0.1:{port}/{l}" : l)), Formats.Mp4), 450);
-            var lost = Do(List("web-eksik.m3u8", full.Select(l => l.EndsWith(".ts") ? $"http://127.0.0.1:{port}/{(l == part[1] ? "yok.ts" : l)}" : l)), Formats.Mp4);
-            check("lost part on the internet: a clear message, no short video", lost.IsError && lost.Message == Loc.T("err.playlistLost") && lost.Outputs.Count == 0, lost.StateText);
+                }
+            }
+            catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException or IndexOutOfRangeException) { }
         }
+        new Thread(() => { try { while (true) { var c = web.AcceptTcpClient(); new Thread(() => Answer(c)) { IsBackground = true }.Start(); } } catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException) { } }) { IsBackground = true }.Start();
+        var online = Do(List("web.m3u8", full.Select(l => l.EndsWith(".ts") ? $"http://127.0.0.1:{port}/{l}" : l)), Formats.Mp4);
+        Good("parts on the internet", online, 450);
+        if (!online.IsDone) Console.WriteLine($"     after {since.Elapsed.TotalSeconds:0.0} s; asked for: {string.Join(" | ", asked)}\n     log: {string.Join("\n     ", File.ReadLines(Ff.LogPath).TakeLast(8))}");
+        var lost = Do(List("web-eksik.m3u8", full.Select(l => l.EndsWith(".ts") ? $"http://127.0.0.1:{port}/{(l == part[1] ? "yok.ts" : l)}" : l)), Formats.Mp4);
+        check("lost part on the internet: a clear message, no short video", lost.IsError && lost.Message == Loc.T("err.playlistLost") && lost.Outputs.Count == 0, lost.StateText);
+        web.Stop();
 
         // ---- adding a folder ----
         var own = Path.Combine(src, "klasör"); Directory.CreateDirectory(own);

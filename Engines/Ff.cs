@@ -147,9 +147,9 @@ public static partial class Ff
     // ---------- ffprobe ----------
     public static MediaInfo Info(string path)
     {
-        var (code, output, _) = RunExe(FFprobe,
+        var (code, output, why) = RunExe(FFprobe,
             $"-v error -show_entries format=duration,bit_rate:stream=index,codec_type,codec_name,sample_rate,width,height,r_frame_rate,nb_frames,duration:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate -of json {(Playlist.Is(path) ? Playlist.Options : "")}{Q(Playlist.Open(path))}", 20000);
-        if (code != 0 || string.IsNullOrWhiteSpace(output)) return null;
+        if (code != 0 || string.IsNullOrWhiteSpace(output)) { why = why.Trim(); Log($"ffprobe {code} {path}: {(why.Length > 400 ? why[^400..] : why)}"); return null; }
         var mi = new MediaInfo();
         using var doc = JsonDocument.Parse(output);
         var root = doc.RootElement;
@@ -222,7 +222,7 @@ public static partial class Ff
         using var p = Process.Start(psi) ?? throw new UserError(Loc.T("ffmpeg.startFailed"));
         try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
         var err = new StringBuilder();
-        p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (err) { if (list && Playlist.PartLost(e.Data)) lost = true; if (err.Length < 20000) err.AppendLine(e.Data); } };
+        p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (err) { if (list && Playlist.PartLost(e.Data)) lost = true; err.AppendLine(e.Data); if (err.Length > 20000) err.Remove(0, 10000); /* the reason comes last */ } };
         p.BeginErrorReadLine();
         void Line(string line)
         {
