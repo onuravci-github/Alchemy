@@ -89,11 +89,17 @@ static class StreamTests
         foreach (var p in part) { File.Copy(Path.Combine(dir, p), Path.Combine(dir, p.Replace(".ts", ".jpg"))); File.Copy(Path.Combine(dir, p), Path.Combine(dir, p.Replace(".ts", ""))); File.Copy(Path.Combine(dir, p), Path.Combine(dir, p.Replace("part_", "bir parça "))); }
         Opens("parts called .jpg", List("jpg.m3u8", full.Select(l => l.StartsWith('#') ? l : l.Replace(".ts", ".jpg")))); Opens("parts without extension", List("uzantisiz.m3u8", full.Select(l => l.StartsWith('#') ? l : l.Replace(".ts", ""))));
         Opens("names from a website", List("site.m3u8", full.Select(l => l.StartsWith('#') ? l : "/video/" + Uri.EscapeDataString(l.Replace("part_", "bir parça ")) + "?key=1&x=2")));
+        Opens("everything in one line", Bytes("teksatir.m3u8", string.Join(" ", full), new System.Text.UTF8Encoding(false))); Opens("one line without spaces", Bytes("bitisik.m3u8", string.Concat(full), new System.Text.UTF8Encoding(false)));
+        Opens("copied from the source of a page", Bytes("kacisli.m3u8", "\"" + text.Replace("\n", "\\n") + "\"", new System.Text.UTF8Encoding(false)));
+        Opens("UTF-16 without its mark", Bytes("utf16le.m3u8", text, new System.Text.UnicodeEncoding(false, false))); Opens("UTF-16 big endian without its mark", Bytes("utf16be.m3u8", text, new System.Text.UnicodeEncoding(true, false)));
+        using (var z = new System.IO.Compression.GZipStream(File.Create(Path.Combine(dir, "gz.m3u8")), System.IO.Compression.CompressionLevel.Fastest)) z.Write(System.Text.Encoding.UTF8.GetBytes(text)); Opens("packed (gzip)", Path.Combine(dir, "gz.m3u8"));
+        File.Copy(ts.Outputs[0], Path.Combine(dir, "ts-video.m3u8")); Opens("a TS video with this extension", Path.Combine(dir, "ts-video.m3u8")); File.Copy(mp4, Path.Combine(dir, "mp4-video.m3u8")); Opens("an MP4 video with this extension", Path.Combine(dir, "mp4-video.m3u8"));
         using (new FileStream(Path.Combine(dir, "tam.m3u8"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) Opens("while another program has it open", Path.Combine(dir, "tam.m3u8"));
 
         // what can't become a video says why, and every list is accepted into the window
         void Says(string name, string list, string message) { var it = Do(list, Formats.Mp4); check("says why: " + name, it.IsError && it.Message == message && Batch.Scan([list], new()) is { skipped: 0, found.Count: 1 }, it.StateText); }
-        Says("empty", List("bos.m3u8", []), Loc.T("err.playlistEmpty"));
+        Says("0 bytes", List("bos.m3u8", []), Loc.T("err.playlistZero")); var only = Bytes("yalniz.m3u8", "#EXTM3U\n", new System.Text.UTF8Encoding(false)); Says("no address", only, Loc.F("err.playlistEmpty", Fmt.Bytes(8), 1));
+        Says("web page", List("sayfa.m3u8", ["<!DOCTYPE html>", "<html>", "</html>"]), Loc.T("err.playlistPage"));
         Says("copy protected", List("drm.m3u8", full.Take(1).Append("#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://x\",KEYFORMAT=\"com.apple.streamingkeydelivery\"").Concat(full.Skip(1))), Loc.T("err.playlistDrm"));
         Says("TV channels", List("kanallar.m3u8", Enumerable.Range(1, 60).SelectMany(n => new[] { $"#EXTINF:-1 tvg-id=\"{n}\",Kanal {n}", $"http://127.0.0.1:9/{n}.ts" }).Prepend("#EXTM3U")), Loc.F("err.playlistMany", 60));
 

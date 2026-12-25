@@ -29,7 +29,7 @@ public static class Playlist
     /// <summary>The input for ffmpeg and ffprobe: what the file needs as options, and what to open.</summary>
     public static (string options, string open) Input(string path)
     {
-        if (!Is(path)) return ("", path);
+        if (!Is(path) || IsVideoItself(path)) return ("", path);
         var open = Open(path);
         if (!OnDisk(open) && !_live.ContainsKey(open)) return (Net, open);
         // any name is fine on the internet and next to the list, but a list must not reach into other folders with it
@@ -47,17 +47,55 @@ public static class Playlist
 
     static string[] Lines(string path)
     {
-        try
-        {
-            if (!OnDisk(path)) return [];
-            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);   // another program may still write it
-            if (f.Length > 50_000_000) return [];
-            using var r = new StreamReader(f, Encoding.UTF8, true);
-            return Split(r.ReadToEnd());
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Ff.Log("playlist: " + e.Message); return []; }
+        if (!OnDisk(path)) return [];
+        try { return Text(Bytes(path)) is string t ? Split(t) : []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { Ff.Log("playlist: " + e.Message); return []; }
     }
-    static string[] Split(string text) => text.Contains('\0') ? [] : text.Split('\n', '\r').Select(l => l.Trim().Trim('\uFEFF')).Where(l => l != "").ToArray();
+
+    static byte[] Bytes(string path)
+    {
+        using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);   // another program may still write it
+        if (f.Length > 50_000_000) return [0, 1];   // no list is that long
+        var b = new byte[f.Length]; int n = f.ReadAtLeast(b, b.Length, false);
+        if (n > 2 && b[0] == 0x1F && b[1] == 0x8B)   // saved as the server sent it: packed
+        {
+            using var z = new System.IO.Compression.GZipStream(new MemoryStream(b, 0, n), System.IO.Compression.CompressionMode.Decompress); using var all = new MemoryStream();
+            var buf = new byte[65536]; int r; while ((r = z.Read(buf)) > 0 && all.Length < 50_000_000) all.Write(buf, 0, r);
+            return all.ToArray();
+        }
+        return n == b.Length ? b : b[..n];
+    }
+
+    /// <summary>The text in any common encoding; null when it isn't text.</summary>
+    static string Text(byte[] b)
+    {
+        if (b.Length >= 2 && b[0] == 0xFF && b[1] == 0xFE) return Encoding.Unicode.GetString(b, 2, b.Length - 2);
+        if (b.Length >= 2 && b[0] == 0xFE && b[1] == 0xFF) return Encoding.BigEndianUnicode.GetString(b, 2, b.Length - 2);
+        // UTF-16 without its mark: every second byte is zero
+        int n = Math.Min(b.Length, 400) / 2 * 2, even = 0, odd = 0;
+        for (int i = 0; i < n; i += 2) { if (b[i] == 0) even++; if (b[i + 1] == 0) odd++; }
+        if (n >= 8 && odd > n * 0.45 && even == 0) return Encoding.Unicode.GetString(b);
+        if (n >= 8 && even > n * 0.45 && odd == 0) return Encoding.BigEndianUnicode.GetString(b);
+        return b.AsSpan().Contains((byte)0) ? null : Encoding.UTF8.GetString(b);
+    }
+
+    static string[] Split(string text)
+    {
+        static string[] Cut(string t) => t.Split('\n', '\r', '\u2028', '\u2029', '\u0085').Select(l => l.Trim().Trim('\uFEFF')).Where(l => l != "").ToArray();
+        var lines = Cut(text);
+        if (lines.Any(l => l[0] != '#' && !l.Contains("#EXT")) || !text.Contains("#EXT")) return lines;
+        // no line of its own for any name: copied into one line, or from the source of a page ("…\n…")
+        text = text.Replace("\\r", "").Replace("\\n", "\n").Replace("\\/", "/").Replace("\\\"", "\"").Trim().Trim('"', '\'', '`');
+        return Cut(Regex.Replace(text, @"\s*(?=#EXT)", "\n")).SelectMany(l =>
+            Regex.Match(l, @"^(#EXTINF:[^,]*,.*?|#EXT(?:[^\s""]|""[^""]*"")+)\s*(?<=[\s,])(\S+)$") is { Success: true } m && !(l.StartsWith("#EXTINF") && !Regex.IsMatch(m.Groups[2].Value, @"[./]")) ? new[] { m.Groups[1].Value.Trim(), m.Groups[2].Value } : [l]).ToArray();
+    }
+
+    /// <summary>Not a list at all, but a video that was saved with this extension.</summary>
+    static bool IsVideoItself(string path)
+    {
+        try { return OnDisk(path) && Bytes(path) is { Length: > 1 } b && Text(b) == null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return false; }
+    }
 
     /// <summary>Written by the rules for streams (HLS); the others are only names, sometimes with a length and a title.</summary>
     static bool HasRules(string[] lines) => lines.Any(l => l.StartsWith("#EXT-X-"));
@@ -173,7 +211,14 @@ public static class Playlist
     {
         if (!OnDisk(path)) return;
         var lines = Lines(path); var names = Entries(lines).ToList();
-        if (names.Count == 0) throw new UserError(Loc.T("err.playlistEmpty"));
+        if (names.Count == 0)
+        {
+            if (IsVideoItself(path)) return;
+            long size = new FileInfo(path).Length;
+            if (size > 0) try { Bytes(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { throw new UserError(Loc.T("err.playlistRead")); }
+            throw new UserError(size == 0 ? Loc.T("err.playlistZero") : Loc.F("err.playlistEmpty", Fmt.Bytes(size), lines.Length));
+        }
+        if (lines[0].StartsWith('<')) throw new UserError(Loc.T("err.playlistPage"));
         var open = Open(path); var used = Lines(open);
         if (used.Any(l => l.StartsWith("#EXT-X-KEY") || l.StartsWith("#EXT-X-SESSION-KEY") ? Attr(l, "METHOD")?.StartsWith("SAMPLE-AES") == true || Attr(l, "KEYFORMAT") is not (null or "identity") : false))
             throw new UserError(Loc.T("err.playlistDrm"));
@@ -221,7 +266,7 @@ public static class Playlist
         try
         {
             using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var head = new byte[7]; if (f.ReadAtLeast(head, 7, false) < 7 || Encoding.ASCII.GetString(head) != "#EXTM3U") return false;
+            var head = new byte[8]; if (f.ReadAtLeast(head, 8, false) < 8 || Encoding.ASCII.GetString(head) is not ("#EXTM3U\n" or "#EXTM3U\r")) return false;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
         var home = Path.GetDirectoryName(Path.GetFullPath(path));
