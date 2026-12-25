@@ -404,7 +404,7 @@ public sealed class EditWindow : Window
             try
             {
                 var tmp = Path.Combine(Path.GetTempPath(), "alchemy-edit-" + Environment.ProcessId + ".jpg");
-                var r = Ff.RunSimple($"-hide_banner -loglevel error -y -ss {Ff.F(Math.Max(0, t))} -i {Ff.Q(path)} -frames:v 1 -vf scale=640:-2 -q:v 4 {Ff.Q(tmp)}", 15000);
+                var r = Ff.RunSimple($"-hide_banner -loglevel error -y -ss {Ff.F(Math.Max(0, t))} {Ff.In(path)} -frames:v 1 -vf scale=640:-2 -q:v 4 {Ff.Q(tmp)}", 15000);
                 if (r.code != 0 || !File.Exists(tmp)) return;
                 var bytes = File.ReadAllBytes(tmp);
                 try { File.Delete(tmp); } catch { }

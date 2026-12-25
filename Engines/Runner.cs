@@ -82,13 +82,14 @@ public sealed partial class Runner
         {
             if (t.Folder)
             {
-                string label = t.Id is "frames-png" or "frames-jpg" ? Loc.T("name.frames") : Loc.T("name.pages");
+                string label = t.Id is "frames-png" or "frames-jpg" ? Loc.T("name.frames") : t.Id == "m3u8" ? "m3u8" : Loc.T("name.pages");
                 var folder = UniqueDir(dir, Loc.F("name.folderPattern", it.Base, label));
                 it.OutputFolder = folder;
                 List<string> files = t.Id switch
                 {
                     "frames-png" or "frames-jpg" => Frames(it, t, folder, prog, ct),
                     "pages-png" or "pages-jpg" => Pages(it, t, folder, prog, ct),
+                    "m3u8" => Stream(it, t, folder, prog, ct),
                     "pdf-split" => PdfEngine.Split(it.Path, folder, it.Base, prog, ct),
                     _ => throw new UserError(Loc.T("err.unsupported"))
                 };
@@ -184,7 +185,8 @@ public sealed partial class Runner
                 Temp.Delete(outPath + WritingMark + t.Ext);
                 Release(outPath);
             }
-            if (it.OutputFolder != null && Directory.Exists(it.OutputFolder) && !Directory.EnumerateFileSystemEntries(it.OutputFolder).Any())
+            // half a stream looks like a whole one: it goes too (the folder was made for this job)
+            if (it.OutputFolder != null && Directory.Exists(it.OutputFolder) && (t.Id == "m3u8" || !Directory.EnumerateFileSystemEntries(it.OutputFolder).Any()))
                 Temp.Delete(it.OutputFolder);
             throw;
         }
@@ -219,6 +221,14 @@ public sealed partial class Runner
         var pattern = Path.Combine(folder, it.Base).Replace("%", "%%") + "_%05d." + t.Ext;   // a "%" in the name is not a pattern
         MediaEngine.Convert(it, t, pattern, prog, ct);
         return Directory.GetFiles(folder).OrderBy(f => f).ToList();
+    }
+
+    /// <summary>A stream: "name.m3u8" and its parts; the list comes first.</summary>
+    static List<string> Stream(Item it, Target t, string folder, Action<double> prog, CancellationToken ct)
+    {
+        var list = Path.Combine(folder, it.Base + ".m3u8");
+        MediaEngine.Convert(it, t, list, prog, ct);
+        return [list, .. Directory.GetFiles(folder).Where(f => f != list).Order()];
     }
 
     List<string> Pages(Item it, Target t, string folder, Action<double> prog, CancellationToken ct)

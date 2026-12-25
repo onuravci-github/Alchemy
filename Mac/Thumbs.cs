@@ -76,7 +76,7 @@ public static class Thumbs
         var tmp = Temp.File("jpg");
         try
         {
-            var r = Ff.RunSimple($"-hide_banner -loglevel error -nostdin -y {(at > 0 ? "-ss " + Ff.F(at) + " " : "")}-i {Ff.Q(path)} -map 0:v:0 -frames:v 1 -vf scale={width}:-2 -update 1 -q:v 4 {Ff.Q(tmp)}", 15000);
+            var r = Ff.RunSimple($"-hide_banner -loglevel error -nostdin -y {(at > 0 ? "-ss " + Ff.F(at) + " " : "")}{Ff.In(path)} -map 0:v:0 -frames:v 1 -vf scale={width}:-2 -update 1 -q:v 4 {Ff.Q(tmp)}", 15000);
             return r.code == 0 && File.Exists(tmp) && new FileInfo(tmp).Length > 0 ? new Bitmap(tmp) : null;
         }
         catch { return null; }

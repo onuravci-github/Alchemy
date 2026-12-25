@@ -31,7 +31,7 @@ public static class Formats
     static Formats()
     {
         void Add(Kind k, string list) { foreach (var e in list.Split(' ')) ByExt[e] = k; }
-        Add(Kind.Video, "mp4 m4v mkv mov avi webm wmv flv mpg mpeg mpe m2v ts mts m2ts 3gp 3g2 ogv vob asf divx f4v rm rmvb");
+        Add(Kind.Video, "mp4 m4v mkv mov avi webm wmv flv mpg mpeg mpe m2v ts mts m2ts 3gp 3g2 ogv vob asf divx f4v rm rmvb m3u8");
         Add(Kind.Audio, "mp3 wav flac ogg oga opus m4a aac wma aiff aif aifc ac3 eac3 amr ape wv mka mp2 m4r caf dts au mid midi");
         Add(Kind.Image, "png jpg jpeg jfif jpe webp bmp dib tif tiff ico cur avif heic heif jxl tga psd dds exr hdr jp2 j2k pcx ppm pgm pbm qoi svg");
         Add(Kind.Anim, "gif apng");
@@ -65,6 +65,8 @@ public static class Formats
         Webm = T("webm", "webm", "WEBM", Group.Video, "Video for the web (VP9)."),
         Avi = T("avi", "avi", "AVI", Group.Video, "Video for old devices."),
         Wmv = T("wmv", "wmv", "WMV", Group.Video, "Old Windows video."),
+        Ts = T("ts", "ts", "TS", Group.Video, "Broadcast video (MPEG-TS)."),
+        Hls = T("m3u8", "m3u8", "M3U8", Group.Video, "Streaming video: a list and its parts (HLS).", folder: true),
         Gif = T("gif", "gif", "GIF", Group.Video, "Looping animated image."),
         WebpAnim = T("webp-anim", "webp", "WEBP · animated", Group.Video, "Animated image much smaller than GIF."),
         Slideshow = T("slideshow", "mp4", "MP4 · slideshow", Group.Video, "Makes a video from images."),
@@ -124,7 +126,7 @@ public static class Formats
         var audio = new[] { Mp3, M4a, Wav, Flac, Ogg, Opus, Aac, Wma, Aiff, M4r };
         List<Target> l = k switch
         {
-            Kind.Video => [Mp4, Mp4Hevc, Mkv, Mov, Webm, Avi, Wmv, Gif, WebpAnim, .. audio, FramesPng, FramesJpg, Thumb],
+            Kind.Video => [Mp4, Mp4Hevc, Mkv, Mov, Webm, Avi, Wmv, Ts, Hls, Gif, WebpAnim, .. audio, FramesPng, FramesJpg, Thumb],
             Kind.Anim => [Mp4, Webm, WebpAnim, Gif, Mov, Png, Jpg, Webp, FramesPng],
             Kind.Audio => [.. audio, AudioVideo],
             Kind.Image => count > 1 ? [Png, Jpg, Webp, Avif, Jxl, Bmp, Tiff, GifStill, Ico, Pdf, Slideshow, WebpAnim] : [Png, Jpg, Webp, Avif, Jxl, Bmp, Tiff, GifStill, Ico, Pdf],
@@ -148,7 +150,7 @@ public static class Formats
     {
         (Kind.Image, "pdf") or (Kind.Image, "gif-still") or (Kind.Image, "slideshow") or (Kind.Image, "webp-anim") => true,
         (Kind.Pdf, "pdf") => true,
-        (Kind.Video or Kind.Anim, "mp4" or "mp4-hevc" or "mkv" or "mov" or "webm" or "gif") => true,
+        (Kind.Video or Kind.Anim, "mp4" or "mp4-hevc" or "mkv" or "mov" or "webm" or "ts" or "gif") => true,
         (Kind.Audio or Kind.Video, "mp3" or "m4a" or "wav" or "flac" or "ogg" or "opus") => true,
         _ => false
     };

@@ -99,7 +99,7 @@ public sealed class Player(string path, MediaInfo info, bool video, bool audio)
     {
         var wav = Temp.File("wav");
         var f = AudioFilter(r.From, r.Until);
-        var p = Start(r, Ff.FFmpeg, $"-hide_banner -loglevel error -nostdin -y -ss {Ff.F(r.From)} -t {Ff.F(r.Until - r.From)} -i {Ff.Q(path)} -map 0:a:0 -vn {(f.Length > 0 ? $"-af \"{f}\"" : "")} -c:a pcm_s16le -ar 48000 -ac 2 {Ff.Q(wav)}", false);
+        var p = Start(r, Ff.FFmpeg, $"-hide_banner -loglevel error -nostdin -y -ss {Ff.F(r.From)} -t {Ff.F(r.Until - r.From)} {Ff.In(path)} -map 0:a:0 -vn {(f.Length > 0 ? $"-af \"{f}\"" : "")} -c:a pcm_s16le -ar 48000 -ac 2 {Ff.Q(wav)}", false);
         if (!p.WaitForExit(60_000)) { Ff.Log("preview: the sound took too long"); Kill(p); return null; }
         if (p.ExitCode == 0 && File.Exists(wav)) return wav;
         Temp.Delete(wav); return null;
@@ -111,7 +111,7 @@ public sealed class Player(string path, MediaInfo info, bool video, bool audio)
         double k = Math.Min(1, Math.Min(960.0 / Math.Max(1, info.Width), 540.0 / Math.Max(1, info.Height)));
         int w = Math.Max(2, (int)(info.Width * k) / 2 * 2), h = Math.Max(2, (int)(info.Height * k) / 2 * 2);
         // the Mac's own decoder saves power, but for some formats (AV1 on most Macs) ffmpeg doesn't fall back to its own when it isn't there
-        var p = Start(r, Ff.FFmpeg, $"-hide_banner -loglevel error -nostdin {(info.VCodec is "h264" or "hevc" or "prores" ? "-hwaccel auto " : "")}-ss {Ff.F(r.From)} -t {Ff.F(r.Until - r.From)} -i {Ff.Q(path)} -map 0:v:0 -an -vf \"fps={Fps},scale={w}:{h},format=bgra\" -f rawvideo pipe:1", true);
+        var p = Start(r, Ff.FFmpeg, $"-hide_banner -loglevel error -nostdin {(info.VCodec is "h264" or "hevc" or "prores" ? "-hwaccel auto " : "")}-ss {Ff.F(r.From)} -t {Ff.F(r.Until - r.From)} {Ff.In(path)} -map 0:v:0 -an -vf \"fps={Fps},scale={w}:{h},format=bgra\" -f rawvideo pipe:1", true);
         var s = p.StandardOutput.BaseStream;
         var buf = new byte[w * h * 4];
         double lag = r.Sound != null ? AfplayDelay : 0;

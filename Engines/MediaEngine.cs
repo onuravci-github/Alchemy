@@ -34,6 +34,7 @@ public static class MediaEngine
     public static void Convert(Item it, Target t, string outPath, Action<double> progress, CancellationToken ct) => OrProcessor(() => ConvertOnce(it, t, outPath, progress, ct));
     static void ConvertOnce(Item it, Target t, string outPath, Action<double> progress, CancellationToken ct)
     {
+        Playlist.Check(it.Path);
         var e = it.Edit ?? new Edit();
         var o = Effective(it.Opt, e);
         var info = it.Info ?? Ff.Info(it.Path) ?? new MediaInfo();
@@ -52,12 +53,12 @@ public static class MediaEngine
         if (t.Id == "m4r") outDur = Math.Min(outDur, 40);
 
         // -ss and -t are input options so the output duration stays correct when the speed changes
-        string input = (start > 0 ? $"-ss {F(start)} " : "") + (o.TrimEnd > start ? $"-t {F(inDur)} " : "") + $"-i {Q(it.Path)}";
+        string input = (start > 0 ? $"-ss {F(start)} " : "") + (o.TrimEnd > start ? $"-t {F(inDur)} " : "") + Ff.In(it.Path);
         string limit = t.Id == "m4r" ? " -t 40" : "";
 
         switch (t.Id)
         {
-            case "mp4" or "mp4-hevc" or "mkv" or "mov" or "webm" or "avi" or "wmv":
+            case "mp4" or "mp4-hevc" or "mkv" or "mov" or "webm" or "avi" or "wmv" or "ts" or "m3u8":
                 VideoOut(it, o, e, info, t, input, outDur, outPath, progress, ct);
                 return;
             case "gif" or "webp-anim":
@@ -92,7 +93,7 @@ public static class MediaEngine
                     double at = info.Duration > 0 ? start + inDur * 0.4 : 0;
                     var vf = VideoFilters(o, info, includeScale: true);
                     var f = vf.Count > 0 ? $"-vf \"{string.Join(",", vf)}\"" : "";
-                    Ff.Run($"-ss {F(at)} -i {Q(it.Path)} {f} -frames:v 1 -update 1 -q:v 2 {Q(outPath)}", 0, null, ct);
+                    Ff.Run($"-ss {F(at)} {Ff.In(it.Path)} {f} -frames:v 1 -update 1 -q:v 2 {Q(outPath)}", 0, null, ct);
                     return;
                 }
         }
@@ -135,6 +136,9 @@ public static class MediaEngine
     {
         if (!info.HasVideo) throw new UserError(Loc.T("err.noVideo"));
 
+        bool hls = t.Id == "m3u8";
+        string folder = hls ? Path.GetDirectoryName(outPath) : null;   // the parts are written next to the list
+
         // 1) without re-encoding (remux): instant and lossless
         if (o.FastCopy && !o.HasVideoEdits && !o.HasTrim && !o.Normalize && !o.Mono && !e.HasAudio && it.Ext != t.Ext && CanCopy(info, t))
         {
@@ -142,7 +146,8 @@ public static class MediaEngine
             {
                 string mute = o.Mute ? "-an" : "-map 0:a?";
                 string extra = t.Ext is "mp4" or "mov" ? "-movflags +faststart" + (info.VCodec == "hevc" ? " -tag:v hvc1" : "") : "";
-                Ff.Run($"-i {Q(it.Path)} -map 0:v:0 {mute} -c copy -map_metadata 0 {extra} {Q(outPath)}", outDur, progress, ct);
+                if (hls) extra = HlsOut;
+                Ff.Run($"{Ff.In(it.Path)} -map 0:v:0 {mute} -c copy -map_metadata 0 {extra} {Q(outPath)}", outDur, progress, ct, folder);
                 return;
             }
             catch (UserError) { Ff.Log("remux failed, re-encoding"); }
@@ -167,6 +172,7 @@ public static class MediaEngine
 
         for (int attempt = 0; attempt < 3; attempt++)
         {
+            if (hls) foreach (var old in HlsParts(folder)) File.Delete(old);   // of an attempt that failed or got too big
             var vf = VideoFilters(opt, info, includeScale: true);
             var af = AudioFilters(opt, e, outDur);
             string vfArg = vf.Count > 0 ? $"-vf \"{string.Join(",", vf)}\"" : "";
@@ -187,15 +193,18 @@ public static class MediaEngine
                 case "wmv":
                     vcodec = "-c:v wmv2 " + (kbpsV > 0 ? Rate(kbpsV) : $"-q:v {new[] { 7, 5, 3, 2 }[opt.Quality]}");
                     acodec = $"-c:a wmav2 -b:a {Math.Max(128, kbpsA)}k -ac 2"; break;
-                default: // mp4, mkv, mov
+                default: // mp4, mkv, mov, ts, m3u8
                     vcodec = H264(opt, kbpsV > 0, kbpsV); acodec = $"-c:a aac -b:a {kbpsA}k";
-                    if (t.Ext is "mp4" or "mov") extra = "-movflags +faststart"; break;
+                    if (t.Ext is "mp4" or "mov") extra = "-movflags +faststart";
+                    // every part has to start with a full picture
+                    if (hls) extra = (vcodec.Contains("nvenc") ? "-forced-idr 1 " : "") + $"-force_key_frames \"expr:gte(t,n_forced*{HlsSeconds})\" " + HlsOut;
+                    break;
             }
             string audio = opt.Mute || !info.HasAudio ? "-an" : $"-map 0:a:0? {acodec} {afArg}";
-            Ff.Run($"{input} -map 0:v:0 {vfArg} {vcodec} {audio} -map_metadata 0 {extra} {Q(outPath)}", outDur, progress, ct);
+            Ff.Run($"{input} -map 0:v:0 {vfArg} {vcodec} {audio} -map_metadata 0 {extra} {Q(outPath)}", outDur, progress, ct, folder);
 
             if (o.SizeLimitMb <= 0) return;
-            long size = new FileInfo(outPath).Length;
+            long size = new FileInfo(outPath).Length + (hls ? HlsParts(folder).Sum(f => new FileInfo(f).Length) : 0);
             long lim = (long)(o.SizeLimitMb * 1024 * 1024);
             if (size <= lim) return;
             Ff.Log($"target size exceeded ({size} > {lim}), lowering bitrate");
@@ -204,6 +213,11 @@ public static class MediaEngine
         }
         throw new UserError(Loc.T("err.sizeLimit"));
     }
+
+    // ---- streams (.m3u8): the list and its parts; the parts have plain names, because a name in a list is a web address
+    const int HlsSeconds = 6;
+    static readonly string HlsOut = $"-f hls -hls_time {HlsSeconds} -hls_playlist_type vod -hls_segment_filename part_%05d.ts";
+    static string[] HlsParts(string folder) => Directory.Exists(folder) ? Directory.GetFiles(folder, "part_*.ts") : [];
 
     static string Rate(double kbps) => $"-b:v {kbps:0}k -maxrate {kbps * 1.4:0}k -bufsize {kbps * 2:0}k";
 
@@ -243,6 +257,8 @@ public static class MediaEngine
         {
             "mp4" or "mov" => v is "h264" or "hevc" or "av1" or "mpeg4" && aOk("aac", "mp3", "alac", "ac3", "eac3", "opus"),
             "mkv" => true,
+            "ts" => v is "h264" or "hevc" or "mpeg2video" && aOk("aac", "mp3", "mp2", "ac3", "eac3"),
+            "m3u8" => v is "h264" && aOk("aac", "mp3", "ac3", "eac3"),
             "webm" => v is "vp8" or "vp9" or "av1" && aOk("opus", "vorbis"),
             _ => false
         };
@@ -352,7 +368,8 @@ public static class MediaEngine
             var info = infos[i];
             double d = info.Duration > 0 ? info.Duration : 1;
             total += d;
-            inputs.Append($" -i {Q(items[i].Path)}");
+            Playlist.Check(items[i].Path);
+            inputs.Append(" " + Ff.In(items[i].Path));
             int vi = idx++;
             if (!audioOnly)
             {

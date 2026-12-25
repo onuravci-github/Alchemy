@@ -170,25 +170,14 @@ public sealed partial class QuickWindow : Window
 
     void Add(IEnumerable<string> files)
     {
-        foreach (var f0 in files)
-        {
-            string f;
-            try { f = Path.GetFullPath(f0); } catch { continue; }
-            if (Directory.Exists(f))
-            {
-                foreach (var x in Directory.EnumerateFiles(f, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
-                    AddOne(x);
-            }
-            else AddOne(f);
-        }
+        var paths = new List<string>();
+        foreach (var f in files) try { paths.Add(Path.GetFullPath(f)); } catch { }
+        foreach (var (f, size, k) in Batch.Scan(paths, new HashSet<string>(_items.Select(i => i.Path), StringComparer.OrdinalIgnoreCase)).found) AddOne(f, size, k);
     }
 
-    void AddOne(string f)
+    void AddOne(string f, long size, Kind k)
     {
-        if (!File.Exists(f) || _items.Any(i => i.Path.Equals(f, StringComparison.OrdinalIgnoreCase))) return;
-        var k = Formats.KindOf(f);
-        if (k == Kind.Unknown) return;
-        var it = new Item { Path = f, Size = new FileInfo(f).Length, Kind = k, Opt = S.Last.Clone() };
+        var it = new Item { Path = f, Size = size, Kind = k, Opt = S.Last.Clone() };
         it.Opt.TrimStart = it.Opt.TrimEnd = 0;
         _items.Add(it);
         if (k is Kind.Video or Kind.Audio or Kind.Anim)

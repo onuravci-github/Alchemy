@@ -12,7 +12,7 @@ Alchemy, Windows için evrensel bir dosya dönüştürücüdür. Videoyu, müzi�
 
 | | |
 |---|---|
-| **Video** | MP4 (H.264 / H.265), MKV, MOV, WEBM, AVI, WMV, GIF, hareketli WEBP · sesini çıkar · kareleri resim yap · kapak resmi · kes, hızını değiştir, döndür, küçült · hedef boyuta sığdır (Discord, WhatsApp, e-posta) |
+| **Video** | MP4 (H.264 / H.265), MKV, MOV, WEBM, AVI, WMV, TS, M3U8 (HLS), GIF, hareketli WEBP · sesini çıkar · kareleri resim yap · kapak resmi · kes, hızını değiştir, döndür, küçült · hedef boyuta sığdır (Discord, WhatsApp, e-posta) |
 | **Ses** | MP3, WAV, FLAC, M4A, OGG, OPUS, AAC, WMA, AIFF, iPhone zil sesi · ses seviyesini eşitle · mono · dalga görüntülü video |
 | **Resim** | PNG, JPG, WEBP, AVIF, JPEG XL, BMP, TIFF, GIF, ICO · HEIC, SVG, PSD, TGA, DDS de okur · boyutlandır, döndür, siyah-beyaz · birçok resimden PDF, GIF ya da slayt videosu |
 | **PDF** | sayfaları PNG/JPG yap · Word'e çevir · yazısını çıkar · birleştir · sayfalara böl |

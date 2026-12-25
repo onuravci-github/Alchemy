@@ -9,23 +9,28 @@ public static class Batch
     /// <summary>Goes through files and folders (with their subfolders). Files in <paramref name="known"/> are left out; unsupported ones are only counted.</summary>
     public static (List<(string path, long size, Kind kind)> found, int skipped) Scan(IEnumerable<string> input, HashSet<string> known)
     {
-        int skipped = 0;
+        var skipped = new List<string>(); var lists = new List<string>();
         var res = new List<(string path, long size, Kind kind)>();
         void Consider(string f)
         {
             // skip half-written outputs; ".simya-yaziliyor." is the marker the old Simya build used
             if (f.Contains(Runner.WritingMark) || f.Contains(".simya-yaziliyor.")) return;
             var k = Formats.KindOf(f);
-            if (k == Kind.Unknown) { skipped++; return; }
+            if (k == Kind.Unknown) { skipped.Add(f); return; }
+            if (Playlist.Is(f))
+            {
+                if (!Playlist.IsStream(f)) { skipped.Add(f); return; }   // a music player's list of songs
+                lists.Add(f);
+            }
 #if MAC
             // no Office on a Mac: document types without any target are not offered at all
-            if (Formats.TargetsFor(k, Path.GetExtension(f), false).Count == 0) { skipped++; return; }
+            if (Formats.TargetsFor(k, Path.GetExtension(f), false).Count == 0) { skipped.Add(f); return; }
 #else
-            if (k is Kind.Word or Kind.Slides && !OfficeEngine.Any) { skipped++; return; }
+            if (k is Kind.Word or Kind.Slides && !OfficeEngine.Any) { skipped.Add(f); return; }
 #endif
             if (known.Contains(f)) return;
             long size = 0;
-            try { size = new FileInfo(f).Length; } catch { }
+            try { size = Playlist.Is(f) ? Playlist.Size(f) : new FileInfo(f).Length; } catch { }
             res.Add((f, size, k));
             known.Add(f);
         }
@@ -36,7 +41,7 @@ public static class Batch
                 if (Directory.Exists(p))
                 {
 #if MAC
-                    if (IsPackage(p)) { skipped++; continue; }
+                    if (IsPackage(p)) { skipped.Add(p); continue; }
 #endif
                     foreach (var f in FilesIn(p).OrderBy(x => x, StringComparer.OrdinalIgnoreCase)) Consider(f);
                 }
@@ -44,7 +49,14 @@ public static class Batch
             }
             catch { }
         }
-        return (res, skipped);
+        if (lists.Count > 0)
+        {
+            // the parts of a stream come with its list, they are not files of their own
+            var parts = lists.SelectMany(Playlist.Files).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            res.RemoveAll(r => parts.Contains(Path.GetFullPath(r.path)));
+            skipped.RemoveAll(f => parts.Contains(Path.GetFullPath(f)));
+        }
+        return (res, skipped.Count);
     }
 
 #if MAC

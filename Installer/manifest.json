@@ -1,7 +1,7 @@
 {
   "id": "Creaps.Alchemy",
   "name": "Alchemy",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "exe": "Alchemy.exe",
   "description": {
     "en": "Convert video, audio, images, PDFs and documents.",

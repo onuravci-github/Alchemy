@@ -46,7 +46,7 @@
 
   <!-- shared with Windows -->
   <ItemGroup>
-    <Compile Include="..\GlobalUsings.cs;..\Core\AppPaths.cs;..\Core\Batch.cs;..\Core\Choices.cs;..\Core\Formats.cs;..\Core\Model.cs;..\Core\NoticeInfo.cs;..\Core\UpdateCheck.cs" LinkBase="Shared" />
+    <Compile Include="..\GlobalUsings.cs;..\Core\AppPaths.cs;..\Core\Batch.cs;..\Core\Choices.cs;..\Core\Formats.cs;..\Core\Model.cs;..\Core\NoticeInfo.cs;..\Core\Playlist.cs;..\Core\UpdateCheck.cs" LinkBase="Shared" />
     <Compile Include="..\Engines\DataEngine.cs;..\Engines\Ff.cs;..\Engines\ImageEngine.cs;..\Engines\MediaEngine.cs;..\Engines\MemoryGate.cs;..\Engines\PdfEngine.cs;..\Engines\Runner.cs" LinkBase="Shared" />
     <Compile Include="..\Localization\Loc.cs;..\UI\Look.cs" LinkBase="Shared" />
     <AvaloniaResource Include="..\Assets\Alchemy-512.png" Link="Assets\Alchemy-512.png" />

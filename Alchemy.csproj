@@ -13,7 +13,7 @@
     <RootNamespace>Alchemy</RootNamespace>
     <Product>Alchemy</Product>
     <AssemblyTitle>Alchemy</AssemblyTitle>
-    <Version>0.0.5</Version>
+    <Version>0.0.6</Version>
     <Company>Creaps</Company>
     <Authors>Onur AVCI</Authors>
     <Copyright>© 2026 Onur AVCI</Copyright>
@@ -39,6 +39,11 @@
     <Compile Remove="App\**;Dist\**;deps\**;Installer\**;docs\**;Mac\**" />
     <None Remove="App\**;Dist\**;deps\**;Tests\**;Mac\**" />
     <Page Remove="App\**;Dist\**;deps\**;Tests\**;Mac\**" />
+  </ItemGroup>
+
+  <!-- stream tests shared with the Mac version -->
+  <ItemGroup Condition="Exists('Tests') And '$(NoTests)' != 'true'">
+    <Compile Include="Mac\StreamTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

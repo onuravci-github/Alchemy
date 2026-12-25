@@ -73,6 +73,7 @@ static class MacTests
         G("video", "options and edits", 300, () => { var b = Box(dir, "edits", MakeVideos); Edits(b); });
         G("video", "merging", 240, () => { Box(dir, "video-merge", MakeVideos); Merges(); });
         G("video", "stopping, preview, media engine", 240, () => { Box(dir, "video-more", MakeVideos); var v = Path.Combine(_d, "Tatil videosu.mp4"); Stop(v); Preview(v); if (Program.S.UseGpu) Hardware(v); });
+        G("video", "TS and M3U8", 240, () => StreamTests.Run(Box(dir, "streams"), Check));
         G("audio", "every conversion", 240, () => { Box(dir, "sounds", MakeAudio); Everything(180); });
         G("audio", "merging", 90, () => { Box(dir, "sound-merge", MakeAudio); Merges(); });
         return l.Where(x => part == null || x.part == part).Select(x => x.g).ToArray();

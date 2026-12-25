@@ -148,7 +148,7 @@ public static partial class Ff
     public static MediaInfo Info(string path)
     {
         var (code, output, _) = RunExe(FFprobe,
-            $"-v error -show_entries format=duration,bit_rate:stream=index,codec_type,codec_name,sample_rate,width,height,r_frame_rate,nb_frames,duration:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate -of json {Q(path)}", 20000);
+            $"-v error -show_entries format=duration,bit_rate:stream=index,codec_type,codec_name,sample_rate,width,height,r_frame_rate,nb_frames,duration:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate -of json {(Playlist.Is(path) ? Playlist.Options : "")}{Q(Playlist.Open(path))}", 20000);
         if (code != 0 || string.IsNullOrWhiteSpace(output)) return null;
         var mi = new MediaInfo();
         using var doc = JsonDocument.Parse(output);
@@ -191,23 +191,29 @@ public static partial class Ff
                     if (mi.Duration <= 0 && s.TryGetProperty("duration", out var ad) && double.TryParse(ad.GetString(), NumberStyles.Float, Inv, out var adv)) mi.Duration = adv;
                 }
             }
+        if (mi.Duration <= 0 && Playlist.Is(path)) mi.Duration = Playlist.Duration(path);
         return mi;
     }
 
     // ---------- ffmpeg ----------
+    /// <summary>The input argument for a video or audio file ("-i …", with what a stream list needs).</summary>
+    public static string In(string path) => (Playlist.Is(path) ? Playlist.Options : "") + "-i " + Q(Playlist.Open(path));
+
     /// <summary>Tests: when set, <see cref="Run"/> hands the arguments here instead of starting ffmpeg.</summary>
     public static Action<string> Capture;
 
     /// <summary>
     /// Runs ffmpeg. <paramref name="duration"/> is the expected output duration (s), used for progress.
-    /// On failure, throws a UserError with ffmpeg's last lines.
+    /// On failure, throws a UserError with ffmpeg's last lines. <paramref name="folder"/>: where names without a folder in the arguments belong.
     /// </summary>
-    public static void Run(string args, double duration, Action<double> progress, CancellationToken ct)
+    public static void Run(string args, double duration, Action<double> progress, CancellationToken ct, string folder = null)
     {
         if (Capture != null) { Capture(args); return; }
         Require(ct);
-        var psi = new ProcessStartInfo(FFmpeg, "-hide_banner -nostdin -y -loglevel error -progress pipe:1 -nostats " + args)
+        bool list = args.Contains(Playlist.Options), lost = false;   // lost parts of a stream are only a warning for ffmpeg
+        var psi = new ProcessStartInfo(FFmpeg, $"-hide_banner -nostdin -y -loglevel {(list ? "warning" : "error")} -progress pipe:1 -nostats " + args)
         {
+            WorkingDirectory = folder ?? "",
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
@@ -216,7 +222,7 @@ public static partial class Ff
         using var p = Process.Start(psi) ?? throw new UserError(Loc.T("ffmpeg.startFailed"));
         try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
         var err = new StringBuilder();
-        p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (err) { if (err.Length < 20000) err.AppendLine(e.Data); } };
+        p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (err) { if (list && Playlist.PartLost(e.Data)) lost = true; if (err.Length < 20000) err.AppendLine(e.Data); } };
         p.BeginErrorReadLine();
         void Line(string line)
         {
@@ -238,6 +244,7 @@ public static partial class Ff
             Log("ERROR " + p.ExitCode + ": " + e);
             throw new UserError(Explain(e));
         }
+        if (lost) { lock (err) Log("parts lost: " + err.ToString().Trim()); throw new UserError(Loc.T("err.playlistLost")); }
     }
 
     /// <summary>Turns ffmpeg error text into a short explanation (in the selected language).</summary>

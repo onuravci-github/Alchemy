@@ -6,7 +6,7 @@ public sealed class OptionPlan
     public bool Quality, VideoOut, EncVideo, Timed, AudioOut, VideoAudio, ImageOut, Frames, Pages, ImagePdf, Slides;
     public bool Any => Quality || VideoOut || Timed || AudioOut || ImageOut || Frames || Pages;
 
-    static bool Encoded(Target t) => t.Id is "mp4" or "mp4-hevc" or "mkv" or "mov" or "webm" or "avi" or "wmv";
+    static bool Encoded(Target t) => t.Id is "mp4" or "mp4-hevc" or "mkv" or "mov" or "webm" or "avi" or "wmv" or "ts" or "m3u8";
 
     public static OptionPlan For(List<Item> scope)
     {

@@ -12,7 +12,7 @@ Alchemy is a universal file converter for Windows. Drop in videos, music, images
 
 | | |
 |---|---|
-| **Video** | MP4 (H.264 / H.265), MKV, MOV, WEBM, AVI, WMV, GIF, animated WEBP · extract audio · frames to images · cover image · trim, change speed, rotate, shrink · fit to a target size (Discord, WhatsApp, e-mail) |
+| **Video** | MP4 (H.264 / H.265), MKV, MOV, WEBM, AVI, WMV, TS, M3U8 (HLS), GIF, animated WEBP · extract audio · frames to images · cover image · trim, change speed, rotate, shrink · fit to a target size (Discord, WhatsApp, e-mail) |
 | **Audio** | MP3, WAV, FLAC, M4A, OGG, OPUS, AAC, WMA, AIFF, iPhone ringtone · even out the volume · mono · waveform video |
 | **Images** | PNG, JPG, WEBP, AVIF, JPEG XL, BMP, TIFF, GIF, ICO · also reads HEIC, SVG, PSD, TGA, DDS · resize, rotate, black and white · PDF, GIF or slideshow video from many images |
 | **PDF** | pages to PNG/JPG · to Word · extract the text · merge · split into pages |

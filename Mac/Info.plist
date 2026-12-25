@@ -31,7 +31,7 @@
       <key>CFBundleTypeRole</key><string>Viewer</string>
       <key>LSHandlerRank</key><string>Alternate</string>
       <key>CFBundleTypeExtensions</key><array>
-        <string>mkv</string><string>webm</string><string>flv</string><string>wmv</string><string>ogv</string><string>vob</string><string>rmvb</string><string>flac</string><string>ogg</string><string>oga</string><string>opus</string><string>wma</string><string>mka</string><string>ape</string><string>wv</string>
+        <string>mkv</string><string>webm</string><string>flv</string><string>wmv</string><string>ogv</string><string>vob</string><string>rmvb</string><string>m3u8</string><string>flac</string><string>ogg</string><string>oga</string><string>opus</string><string>wma</string><string>mka</string><string>ape</string><string>wv</string>
         <string>avif</string><string>jxl</string><string>qoi</string><string>dds</string><string>pcx</string><string>srt</string><string>vtt</string><string>ass</string><string>ssa</string><string>sub</string>
       </array>
     </dict>

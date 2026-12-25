@@ -175,7 +175,7 @@ public sealed class Item : INotifyPropertyChanged
         {
             if (_outSize <= 0) return "";
             var s = Fmt.Bytes(_outSize);
-            if (Size > 0 && OutputFolder == null)
+            if (Size > 0 && OutputFolder == null && !Playlist.Is(Path))   // the size of a list says nothing when its parts are on the internet
             {
                 double r = (double)_outSize / Size - 1;
                 if (Math.Abs(r) >= 0.01) s += "  " + (r < 0 ? "−" : "+") + Fmt.Pct(Math.Abs(r));
